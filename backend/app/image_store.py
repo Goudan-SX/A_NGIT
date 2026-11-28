@@ -41,8 +41,13 @@ def ensure_user_db(user_id: int) -> None:
 
 def _connect(user_id: int) -> sqlite3.Connection:
     path = user_storage.db_path(user_id, "images.db")
-    conn = sqlite3.connect(path, timeout=5)
+    conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-4000")
     conn.executescript(_SCHEMA)
     return conn
 

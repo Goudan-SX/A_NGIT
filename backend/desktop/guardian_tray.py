@@ -220,6 +220,18 @@ def collect_controls(control, depth: int = 0, rows: list[str] | None = None,
     return rows
 
 
+def foreground_minimized() -> bool:
+    try:
+        control = auto.GetForegroundControl()
+        if not control:
+            return True
+        top = control.GetTopLevelControl()
+        hwnd = int(getattr(top, "NativeWindowHandle", 0) or 0)
+        return bool(hwnd and ctypes.windll.user32.IsIconic(hwnd))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def foreground_window() -> tuple[str, str] | None:
     try:
         control = auto.GetForegroundControl()
@@ -762,7 +774,7 @@ def tick() -> None:
     found = foreground_window()
     active = bool(found and allowed(found[0]))
     alert_overlay.set_foreground(active)
-    if not found or not active:
+    if not found or not active or foreground_minimized():
         return
     title = found[0]
     snapshot = read_chat_snapshot(title)

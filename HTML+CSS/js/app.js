@@ -464,7 +464,10 @@
       });
     }
     pollMonitor();
-    setInterval(pollMonitor, 2500);
+    setInterval(pollMonitor, 3000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) pollMonitor();
+    });
   }
 
   function bindContractControls() {
@@ -2382,6 +2385,7 @@
   function startBackendHeartbeat() {
     stopBackendHeartbeat();
     heartbeatTimer = window.setInterval(function () {
+      if (document.hidden) return;
       API.get('/api/health').then(function () {
         heartbeatFailures = 0;
       }).catch(function () {
