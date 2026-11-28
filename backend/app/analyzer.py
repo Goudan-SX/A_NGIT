@@ -316,6 +316,15 @@ SIGNALS: list[dict[str, Any]] = [
 
     # ---------------- 信息窃取 ----------------
     {
+        "id": "otp_relay",
+        "label": "索要短信核验/转发验证码",
+        "dim": "info",
+        "weight": 25,
+        "severity": "critical",
+        "scam_types": ["信息窃取", "冒充客服退款"],
+        "patterns": [r"(实名|二次).{0,10}核验", r"预留手机号", r"(短信|验证码|消息).{0,12}(发|给|转|告诉)", r"只做核验"],
+    },
+    {
         "id": "verification_code",
         "label": "索要验证码",
         "dim": "info",
@@ -714,6 +723,14 @@ ACCOUNT_CONTROL_RE = re.compile(
 )
 
 
+OTP_RELAY_RE = re.compile(
+    r"(实名|二次).{0,12}核验|"
+    r"预留手机号|"
+    r"只做核验|"
+    r"(短信|验证码|消息).{0,14}(发|给|转|告诉)"
+)
+
+
 MONEY_MULE_RE = re.compile(
     r"(帮我收|代收|收一笔钱|收笔钱|过一下账|过一下帐|过账|走账|跑分|刷流水)"
     r".{0,80}(转|打|给|走)|"
@@ -792,6 +809,8 @@ def _suggestions_for(level: str, scam_type: str, pii: list[dict[str, Any]], link
         items.append("游戏交易请走官方平台，不要脱离平台私下转账。")
     if "跑分" in scam_type or "过账" in scam_type or "账户出借" in scam_type:
         items.append("不要替任何人代收、过账或出借银行卡/收款码；这可能成为诈骗赃款转移的一环，已收款不要动，立即联系银行并报警。")
+    if "信息窃取" in scam_type or "验证码" in scam_type or "短信" in scam_type:
+        items.append("任何人索要短信验证码、要求转发短信或做“实名核验”都应拒绝；验证码等于账户钥匙。")
     if "情感" in scam_type:
         items.append("网恋对象频繁谈钱、推荐投资平台时，立即停止投入并保留证据。")
     if links:
@@ -976,6 +995,30 @@ def analyze_text(text: str, *, engine_name: str = "guardian-rule-v1") -> dict[st
             evidence.append({
                 "id": "account_control_combo",
                 "label": "账户备案/验证码控制",
+                "dim": "info",
+                "weight": 25,
+                "severity": "critical",
+                "count": 1,
+                "evidence": snippet[:800],
+                "protective": False,
+                "source": "rule",
+                "start": raw_start,
+                "end": raw_start + len(snippet),
+            })
+
+    # 索要短信/转发验证码 + 实名核验，是最典型的 OTP 盗号组合。
+    otp_relay = OTP_RELAY_RE.search(clean) if not empty else None
+    if otp_relay and any(token in clean for token in ("核验", "预留手机号", "验证码", "短信")):
+        score = max(score, 85)
+        votes["信息窃取"] = votes.get("信息窃取", 0) + 100
+        if not any(item.get("id") == "otp_relay_combo" for item in evidence):
+            snippet = clean[max(0, otp_relay.start() - 20):min(len(clean), otp_relay.end() + 60)].strip()
+            raw_start = raw_text.find(snippet)
+            if raw_start < 0:
+                raw_start = 0
+            evidence.append({
+                "id": "otp_relay_combo",
+                "label": "索要短信/验证码核验",
                 "dim": "info",
                 "weight": 25,
                 "severity": "critical",

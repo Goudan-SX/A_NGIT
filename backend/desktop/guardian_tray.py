@@ -477,11 +477,13 @@ def ocr_chat_snapshot(rect: tuple[int, int, int, int], window_title: str) -> tup
     """统一视觉采集：AI 定位范围，只取对方消息，过滤自己的输出。"""
     global _last_ocr_at
     now = time.time()
-    if now - _last_ocr_at < 10:
+    if now - _last_ocr_at < 2:
         return None
     _last_ocr_at = now
     left, top, right, bottom = rect
-    layout = detect_chat_layout(rect, window_title)
+    # 速度优先：首帧不再同步等待视觉模型定位；有缓存才用缓存，否则固定比例区域。
+    layout_key = (window_title, right - left, bottom - top, int(time.time() // 300))
+    layout = _LAYOUT_CACHE.get(layout_key) or {}
     header_box = _box_screen((layout or {}).get("contact") or {}, rect)
     chat_box = _box_screen((layout or {}).get("chat") or {}, rect)
     if not header_box:
@@ -496,12 +498,13 @@ def ocr_chat_snapshot(rect: tuple[int, int, int, int], window_title: str) -> tup
     if not contact or contact in GENERIC_CONTACTS:
         header_text = _ocr_region(header_box)
         for line in (header_text or "").splitlines():
-            cleaned = line.strip(" ·|｜")
+            cleaned = line.strip(" ·|｜．.,，。")
             if (len(cleaned) <= 60 and cleaned not in GENERIC_CONTACTS
                     and not re.fullmatch(r"\d{1,2}:\d{2}", cleaned)
                     and not _is_self_title(cleaned, window_title)):
                 contact = cleaned[:60]
                 break
+    contact = (contact or "").strip(" ·|｜．.,，。")
     if not contact or contact in GENERIC_CONTACTS or _is_self_title(contact, window_title):
         # QQ 群/新版窗口头部可能只显示当前用户昵称，联系人 ID 无法可靠提取。
         # 此时用明确的占位会话继续检测，避免整段聊天被静默跳过；不伪造具体姓名。
