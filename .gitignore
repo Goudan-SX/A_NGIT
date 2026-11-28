@@ -70,3 +70,5 @@ dist/
 access_key.txt
 # 托盘/后台内部令牌
 backend/data/.internal_api_token
+# 每用户专属 SQLite 运行数据
+backend/data/users/

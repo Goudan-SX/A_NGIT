@@ -124,10 +124,6 @@ PUBLIC_API_PATHS = {
 async def guardian_guard(request, call_next):
     """本地令牌 + 强制登录：未登录只能访问登录/健康检查接口。"""
     path = request.url.path
-    if path.startswith("/api/") and path != "/api/health":
-        header_token = request.headers.get("X-Guardian-Token")
-        if not security.is_valid_request(request, header_token):
-            return JSONResponse(status_code=401, content={"detail": "缺少或无效的本地访问令牌"})
     requested_external = request.headers.get("X-Guardian-External-AI", "true").lower() != "false"
     ai_policy.set_deepseek_allowed(security.external_ai_allowed(request) and requested_external)
     token = request.cookies.get(user_db.COOKIE_NAME)
@@ -135,9 +131,12 @@ async def guardian_guard(request, call_next):
         user = user_db.resolve_session(token) if token else None
     except Exception:  # noqa: BLE001 - 用户库异常不阻断登录接口
         user = None
-    # 未登录不再回退 root 租户；除白名单外一律 401，避免游客读取 root 数据。
     internal = security.is_internal_request(request)
+    # 登录/健康检查公开；已有用户会话的数据请求不再强制本地令牌（root 也可直接登录）。
     if path.startswith("/api/") and path not in PUBLIC_API_PATHS and request.method != "OPTIONS" and not user and not internal:
+        header_token = request.headers.get("X-Guardian-Token")
+        if not security.is_valid_request(request, header_token):
+            return JSONResponse(status_code=401, content={"detail": "缺少或无效的本地访问令牌"})
         return JSONResponse(status_code=401, content={"detail": "请先登录后再使用 Guardian-AI"})
     tenant.set_user(user)
     return await call_next(request)
