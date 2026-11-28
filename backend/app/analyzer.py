@@ -708,6 +708,12 @@ def _dimension_payload(scores: dict[str, int]) -> list[dict[str, Any]]:
     return payload
 
 
+ACCOUNT_CONTROL_RE = re.compile(
+    r"(账户备案|备案资金|入账前).{0,100}(先转|转一笔|验证码|验证消息|返还|入账)|"
+    r"(验证码|验证消息).{0,100}(入账|备案|账户|返还)"
+)
+
+
 MONEY_MULE_RE = re.compile(
     r"(帮我收|代收|收一笔钱|收笔钱|过一下账|过一下帐|过账|走账|跑分|刷流水)"
     r".{0,80}(转|打|给|走)|"
@@ -947,6 +953,31 @@ def analyze_text(text: str, *, engine_name: str = "guardian-rule-v1") -> dict[st
                 "label": "代收代转/过账洗钱",
                 "dim": "financial",
                 "weight": 30,
+                "severity": "critical",
+                "count": 1,
+                "evidence": snippet[:800],
+                "protective": False,
+                "source": "rule",
+                "start": raw_start,
+                "end": raw_start + len(snippet),
+            })
+
+    # 账户备案 + 先转一笔 + 索要验证码，是代收/账户控制组合，至少判高风险。
+    account_control = ACCOUNT_CONTROL_RE.search(clean) if not empty else None
+    if account_control:
+        score = max(score, 85)
+        votes["跑分洗钱/账户出借"] = votes.get("跑分洗钱/账户出借", 0) + 60
+        votes["信息窃取"] = votes.get("信息窃取", 0) + 40
+        if not any(item.get("id") == "account_control_combo" for item in evidence):
+            snippet = clean[max(0, account_control.start() - 20):min(len(clean), account_control.end() + 60)].strip()
+            raw_start = raw_text.find(snippet)
+            if raw_start < 0:
+                raw_start = 0
+            evidence.append({
+                "id": "account_control_combo",
+                "label": "账户备案/验证码控制",
+                "dim": "info",
+                "weight": 25,
                 "severity": "critical",
                 "count": 1,
                 "evidence": snippet[:800],
