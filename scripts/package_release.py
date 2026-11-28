@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import re
+import subprocess
+import sys
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -20,13 +22,15 @@ DATA_ALLOW = {
     "backend/data/uploads/.gitkeep",
     "backend/data/thumbnails/.gitkeep",
 }
-CLIENT_FILES = [
+CLIENT_EXE = OUT_DIR / "client" / "Guardian-AI-Setup.exe"
+CLIENT_ICON = OUT_DIR / "client" / "guardian.ico"
+CLIENT_README = ROOT / "README_客户端安装说明.md"
+SERVER_EXCLUDE = {
     "Client-Setup.bat",
     "scripts/client_setup.ps1",
-    "backend/desktop/guardian.ico",
+    "scripts/client_setup.cs",
     "README_客户端安装说明.md",
-]
-SERVER_EXCLUDE = {"Client-Setup.bat", "scripts/client_setup.ps1", "README_客户端安装说明.md"}
+}
 
 
 def version() -> str:
@@ -60,16 +64,15 @@ def include(path: Path) -> bool:
     return True
 
 
-def build(files: list[Path], zip_name: str, prefix: str) -> Path:
+def build_zip(entries: list[tuple[Path, str]], zip_name: str, prefix: str) -> Path:
     target = OUT_DIR / zip_name
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for path in files:
-            rel = path.relative_to(ROOT).as_posix()
-            zf.write(path, f"{prefix}/{rel}")
+        for path, arcname in entries:
+            zf.write(path, f"{prefix}/{arcname}")
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     (OUT_DIR / (zip_name + ".sha256.txt")).write_text(f"{digest}  {zip_name}\n", encoding="utf-8")
     print(f"已生成：{target}")
-    print(f"文件数：{len(files)}  大小：{target.stat().st_size / 1024 / 1024:.2f} MB")
+    print(f"文件数：{len(entries)}  大小：{target.stat().st_size / 1024 / 1024:.2f} MB")
     print(f"SHA256：{digest}")
     return target
 
@@ -79,16 +82,23 @@ def main() -> None:
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     ver = version()
 
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "build_client_setup.py")], check=True)
+
     server_files = sorted(
         p for p in ROOT.rglob("*")
         if p.is_file() and include(p)
         and p.relative_to(ROOT).as_posix() not in SERVER_EXCLUDE
     )
-    client_files = [ROOT / rel for rel in CLIENT_FILES if (ROOT / rel).is_file()]
+    server_entries = [(p, p.relative_to(ROOT).as_posix()) for p in server_files]
+    build_zip(server_entries, f"Guardian-AI_Server_v{ver}_{stamp}.zip", "Guardian-AI-Server")
 
-    build(server_files, f"Guardian-AI_Server_v{ver}_{stamp}.zip", "Guardian-AI-Server")
     print("")
-    build(client_files, f"Guardian-AI_Client_v{ver}_{stamp}.zip", "Guardian-AI-Client")
+    client_entries = []
+    for src, arc in ((CLIENT_EXE, "Guardian-AI-Setup.exe"), (CLIENT_ICON, "guardian.ico"), (CLIENT_README, "README_客户端安装说明.md")):
+        if not Path(src).is_file():
+            raise SystemExit(f"缺少客户端文件：{src}")
+        client_entries.append((Path(src), arc))
+    build_zip(client_entries, f"Guardian-AI_Client_v{ver}_{stamp}.zip", "Guardian-AI-Client")
 
 
 if __name__ == "__main__":

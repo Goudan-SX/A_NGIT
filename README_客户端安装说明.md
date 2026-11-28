@@ -5,7 +5,7 @@
 ## 安装
 
 1. 解压客户端安装包。
-2. 双击 **Client-Setup.bat**。
+2. 双击 **Guardian-AI-Setup.exe**（独立安装器，使用 Windows 自带 .NET Framework，不需要 Python/PowerShell）。
 3. 安装目录默认：`D:\Guardian-AI\client`，可点“浏览…”修改。
 4. 服务器地址已预填管理员提供的稳定地址；如不一致请手动修改。
 5. 点击“开始安装”，会创建桌面/开始菜单 **Guardian-AI** 快捷方式。
@@ -26,6 +26,7 @@
 ## 系统要求
 
 - Windows 10 / 11，已安装 Edge 或 Chrome。
+- 安装器未做代码签名；如果 SmartScreen 提示，选择“更多信息 → 仍要运行”。
 - 服务器地址必须可访问（HTTPS）。
 - 不需要管理员权限，除非安装到受保护目录。
 

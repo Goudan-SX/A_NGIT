@@ -112,7 +112,7 @@ Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/api/health
 ### 3.2 安装步骤
 
 1. 只把 `Guardian-AI_Client_*.zip` 发给普通用户。
-2. 解压后双击 `Client-Setup.bat`。
+2. 解压后双击 `Guardian-AI-Setup.exe`。
 3. 安装目录默认：`D:\Guardian-AI\client`。
 4. 服务器地址默认已预填管理员提供的稳定地址；如果目标服务器不是当前这台，改成新的 HTTPS 地址。
 5. 点击“开始安装”。
@@ -269,7 +269,7 @@ API Key：sk-dummy
 | 普通用户无法注册 | 检查是否已达 7 个普通用户 |
 | 公网地址打不开 | 检查后端是否运行、`tailscale funnel status` 是否 Funnel on |
 | Tailscale 提示 Funnel 未启用 | 打开管理页链接启用后重新执行 funnel |
-| 客户端打开空白 | 检查 Client-Setup 填的服务器地址是否可访问 |
+| 客户端打开空白 | 检查客户端填的服务器地址是否可访问 |
 | 客户端连到本地空库 | 确认普通用户装的是 Client 包，不是 Server 包 |
 
 ---
