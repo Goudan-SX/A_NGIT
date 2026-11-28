@@ -615,10 +615,14 @@ def api_auth_save_preferences(payload: PreferencesRequest, request: Request) -> 
 
 
 @app.get("/api/auth/me")
-def api_auth_me(request: Request) -> dict[str, Any]:
+def api_auth_me(request: Request, response: Response) -> dict[str, Any]:
     user = _current_user(request)
     if not user:
         return {"ok": True, "user": None}
+    token = request.cookies.get(user_db.COOKIE_NAME)
+    if token:
+        user_db.touch_session(token)
+        _set_user_cookie(response, token)
     _activate_saved_api(user)
     return {"ok": True, "user": user_db.public_user(user)}
 

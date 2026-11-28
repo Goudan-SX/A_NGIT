@@ -279,6 +279,10 @@
     if (form) show(form);
     setAuthMode(mode || 'login');
     setAuthMessage('');
+    var lastUser = '';
+    try { lastUser = localStorage.getItem('guardian_last_username') || ''; } catch (error) {}
+    var usernameInput = $('auth-username');
+    if (usernameInput && !usernameInput.value && lastUser) usernameInput.value = lastUser;
     window.setTimeout(function () {
       var username = $('auth-username');
       if (username) username.focus();
@@ -311,6 +315,7 @@
       auth.busy = false;
       if (submit) { submit.disabled = false; submit.textContent = auth.mode === 'register' ? '注册并登录' : '登录'; }
       var user = data.user;
+      try { localStorage.setItem('guardian_last_username', user.username || username); } catch (error) {}
       renderUser(user);
       closeAuth();
       var passwordEl = $('auth-password');

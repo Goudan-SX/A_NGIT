@@ -453,6 +453,26 @@ def _ocr_region_lines(crop: tuple[int, int, int, int], mask_overlay: bool = Fals
             pass
 
 
+def _left_contact_fallback(rect: tuple[int, int, int, int], window_title: str) -> str:
+    """QQ 群/聊天头部显示自己昵称时，从左栏选中项 OCR 兜底提取对方 ID。"""
+    left, top, right, bottom = rect
+    width = right - left
+    box = (left + 40, top + 55, left + max(240, int(width * 0.28)), min(bottom, top + 360))
+    text = _ocr_region(box)
+    for line in (text or "").splitlines():
+        cleaned = line.strip(" ·|｜")
+        if not cleaned or len(cleaned) > 60:
+            continue
+        if cleaned in GENERIC_CONTACTS or _is_self_title(cleaned, window_title):
+            continue
+        if re.fullmatch(r"d{1,2}:d{2}", cleaned):
+            continue
+        if any(word in cleaned for word in ("搜索", "置顶聊天", "群聊", "联系人", "消息")):
+            continue
+        return cleaned[:60]
+    return ""
+
+
 def ocr_chat_snapshot(rect: tuple[int, int, int, int], window_title: str) -> tuple[str, list[str]] | None:
     """统一视觉采集：AI 定位范围，只取对方消息，过滤自己的输出。"""
     global _last_ocr_at
@@ -482,9 +502,12 @@ def ocr_chat_snapshot(rect: tuple[int, int, int, int], window_title: str) -> tup
                     and not _is_self_title(cleaned, window_title)):
                 contact = cleaned[:60]
                 break
-    # 联系人识别失败宁可跳过本轮，也不用窗口标题兜底，避免生成错误用户。
     if not contact or contact in GENERIC_CONTACTS or _is_self_title(contact, window_title):
-        return None
+        # QQ 群/新版窗口头部可能只显示当前用户昵称，联系人 ID 无法可靠提取。
+        # 此时用明确的占位会话继续检测，避免整段聊天被静默跳过；不伪造具体姓名。
+        contact = "QQ-当前聊天"
+        _log("联系人识别失败，使用占位会话继续检测")
+    # 联系人识别失败也继续检测，风险不因 ID 缺失而漏报。
 
     rows = _ocr_region_lines(chat_box, mask_overlay=True)
     if not rows:

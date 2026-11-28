@@ -25,7 +25,7 @@ from . import config, db, tenant
 
 ROOT_USERNAME = "root"
 COOKIE_NAME = "guardian_user"
-SESSION_DAYS = 7
+SESSION_DAYS = 30
 PBKDF2_ITERATIONS = 200_000
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 
@@ -354,6 +354,23 @@ def resolve_session(token: str | None) -> dict[str, Any] | None:
         """,
         (token_hash,),
     )
+
+
+def touch_session(token: str | None) -> None:
+    """活跃会话滑动续期，配合 30 天 Cookie 实现下次自动登录。"""
+    raw = (token or "").strip()
+    if not raw:
+        return
+    token_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    with transaction() as conn:
+        conn.cursor().execute(
+            """
+            UPDATE dbo.user_sessions
+            SET expires_at = DATEADD(day, ?, SYSDATETIME())
+            WHERE token_hash = ? AND isdeleted = 0
+            """,
+            (SESSION_DAYS, token_hash),
+        )
 
 
 def revoke_session(token: str | None) -> bool:
