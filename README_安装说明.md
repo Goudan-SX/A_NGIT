@@ -62,6 +62,17 @@ Guardian-AI 是一个本地运行的 Web + FastAPI 后端反诈识别系统，�
 
 安装完成后打开网页，登录账号，在 **API** 页填写任意 OpenAI 兼容接口（地址、Key、模型），保存后自动同步并测试；配置按用户保存在本地数据库，下次登录自动恢复。
 
+### 默认 AI 分工（SiliconFlow）
+
+服务器 `.env` 可配置以下默认模型；用户不配置自己的 API 时沿用默认：
+
+- 文本：`Qwen/Qwen2.5-7B-Instruct`
+- 视觉：`Qwen/Qwen3.5-4B`
+- 语音识别：`XingChenAGI/XingChenASR-V3.2`
+- 语音后处理：`THUDM/GLM-Z1-9B-0414`
+
+API 页仍保留“使用免费公共 API（Pollinations）”预设；用户保存自己的 API 后优先使用自己的配置。
+
 ### 免费公共 API 预设（Pollinations）
 
 API 页提供“**使用免费公共 API**”按钮，会自动填入：

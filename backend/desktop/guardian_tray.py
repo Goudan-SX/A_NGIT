@@ -420,7 +420,7 @@ def _ocr_region(crop: tuple[int, int, int, int], mask_overlay: bool = False) -> 
                    screen_w - 24 - crop[0], screen_h - 56 - crop[1])
             ImageDraw.Draw(image).rectangle(box, fill=(255, 255, 255))
         image.save(path, "PNG")
-        return ocr.extract_text(path, timeout=20)
+        return ocr.extract_text(path, timeout=5)
     except Exception:  # noqa: BLE001
         return ""
     finally:
@@ -443,7 +443,7 @@ def _ocr_region_lines(crop: tuple[int, int, int, int], mask_overlay: bool = Fals
                    screen_w - 24 - crop[0], screen_h - 56 - crop[1])
             ImageDraw.Draw(image).rectangle(box, fill=(255, 255, 255))
         image.save(path, "PNG")
-        return ocr.extract_lines(path, timeout=30)
+        return ocr.extract_lines(path, timeout=8)
     except Exception:  # noqa: BLE001
         return []
     finally:
