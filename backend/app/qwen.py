@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from . import ai_common, config
+from . import ai_common, config, siliconflow
 
 
 class QwenError(RuntimeError):
@@ -37,6 +37,11 @@ def status() -> dict[str, Any]:
         "audio_model": config.QWEN_AUDIO_MODEL,
         "note": "已启用 Qwen 多模态增强" if is_enabled() else "未配置 QWEN_API_KEY，当前使用本地规则引擎",
     }
+
+
+TEXT_SYSTEM_PROMPT = """你是反诈分析师。只输出 JSON：{"risk_score":0到100,"scam_type":"","summary":"","signals":[{"label":"","dimension":"script|financial|info|channel|identity","weight":0,"evidence":""}],"suggestions":[]}。评分维度：话术20、资金30、信息25、渠道15、身份10。"""
+
+VISION_PROMPT = """你是反诈多模态分析助手。识别图片中的文字并判断诈骗风险，只输出 JSON：{"ocr_text":"","risk_score":0到100,"scam_type":"","summary":"","signals":[{"label":"","dimension":"script|financial|info|channel|identity","weight":0,"evidence":""}],"suggestions":[]}。重点关注验证码、屏幕共享、转账、二维码、证件银行卡、陌生链接。"""
 
 
 def _post(payload: dict[str, Any]) -> str:
@@ -78,6 +83,7 @@ def analyze_text(text: str) -> dict[str, Any]:
     payload = {
         "model": config.QWEN_TEXT_MODEL,
         "temperature": 0.1,
+        "max_tokens": 900,
         "messages": [
             {"role": "system", "content": TEXT_SYSTEM_PROMPT},
             {"role": "user", "content": text[:6000]},
@@ -130,6 +136,7 @@ def analyze_image(image_bytes: bytes, content_type: str) -> dict[str, Any]:
     payload = {
         "model": config.QWEN_VL_MODEL,
         "temperature": 0.1,
+        "max_tokens": 900,
         "messages": [
             {
                 "role": "user",
@@ -148,7 +155,9 @@ def analyze_image(image_bytes: bytes, content_type: str) -> dict[str, Any]:
 
 
 def transcribe_audio(audio_bytes: bytes, content_type: str) -> str:
-    """调用 Qwen ASR。不同账号可用的模型名可能不同，可通过 QWEN_AUDIO_MODEL 覆盖。"""
+    """优先走 SiliconFlow XingChenASR；未配置时回退 Qwen ASR。"""
+    if siliconflow.asr_enabled():
+        return siliconflow.transcribe_audio(audio_bytes, content_type)
     data_url = f"data:{content_type};base64,{base64.b64encode(audio_bytes).decode('ascii')}"
     payload = {
         "model": config.QWEN_AUDIO_MODEL,

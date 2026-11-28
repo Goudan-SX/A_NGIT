@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 
 from . import (ai_common, ai_policy, analyzer, case_library, case_matcher, config, content_store, db, deepseek,
                conversation_store, guardian, image_store, maintenance, monitor_state, ocr, qwen, repository,
-               result_cache, runtime_ai, security, tenant, transaction_risk, user_db)
+               result_cache, runtime_ai, security, siliconflow, tenant, transaction_risk, user_db)
 from .text_normalize import preprocess_text
 
 STARTED_AT = time.time()
@@ -448,6 +448,12 @@ def api_config() -> dict[str, Any]:
         "app": config.APP_NAME,
         "version": config.APP_VERSION,
         "ai": _ai_status(),
+        "providers": {
+            "text": {"enabled": deepseek.is_enabled(), "model": (runtime_ai.resolve() or {}).get("model") or config.DEEPSEEK_MODEL},
+            "vision": {"enabled": qwen.is_enabled(), "model": config.QWEN_VL_MODEL},
+            "asr": siliconflow.status(),
+            "postprocess": {"enabled": siliconflow.postprocess_enabled(), "model": config.POSTPROCESS_MODEL},
+        },
         "cases": case_matcher.count_cases(),
         "transaction_model": transaction_risk.model_info()["available"],
         "stores": {
@@ -856,7 +862,9 @@ def _enhance_text_with_ai(result: dict[str, Any], text: str, errors: list[str] |
         try:
             ai_data = deepseek.analyze_text(text)
             result = _apply_ai(result, ai_data, source="text", provider="deepseek")
-            result["engine"]["note"] = "Guardian-AI · DeepSeek V4.1 语义精判"
+            base = str((runtime_ai.resolve() or {}).get("base_url") or "").lower()
+            label = "SiliconFlow 文本" if "siliconflow" in base else ("自定义 API" if runtime_ai.has_override() else "DeepSeek")
+            result["engine"]["note"] = f"Guardian-AI · {label} 语义精判"
             return result
         except Exception as exc:  # noqa: BLE001
             if errors is not None:
@@ -1388,24 +1396,28 @@ async def _process_audio_upload(file: UploadFile, note: str, save: bool) -> dict
     sha256 = hashlib.sha256(data).hexdigest()
     transcript = ""
     ai_error = ""
-    if qwen.is_enabled():
+    raw_transcript = ""
+    if qwen.is_enabled() or siliconflow.asr_enabled():
         try:
-            transcript = await asyncio.to_thread(qwen.transcribe_audio, data, content_type or "audio/webm")
+            raw_transcript = await asyncio.to_thread(qwen.transcribe_audio, data, content_type or "audio/webm")
+            transcript = raw_transcript
+            if transcript and siliconflow.postprocess_enabled():
+                transcript = await asyncio.to_thread(siliconflow.postprocess_transcript, transcript)
         except Exception as exc:  # noqa: BLE001
             ai_error = str(exc)
     local = analyzer.analyze_text("\n".join([note, transcript]).strip())
     if transcript:
         local["engine"] = {
-            "name": "hybrid-qwen-rule",
+            "name": "hybrid-siliconflow-rule",
             "ai": True,
-            "provider": "qwen",
+            "provider": "siliconflow",
             "source": "audio",
-            "note": "Qwen-ASR 语音转写 + 本地规则引擎",
+            "note": "XingChenASR 转写 + GLM-Z1 后处理 + 本地规则引擎",
         }
     else:
         local["engine"]["note"] = (
-            f"Qwen-ASR 调用失败：{ai_error[:120]}" if ai_error
-            else "DeepSeek V4.1 Flash 仅支持文本+图像；语音请配置 QWEN_API_KEY，或手动补充转写文本"
+            f"语音识别失败：{ai_error[:120]}" if ai_error
+            else "语音识别未配置；请配置 SILICONFLOW_ASR_API_KEY，或手动补充转写文本"
         )
     if save and transcript:
         try:
@@ -1418,7 +1430,7 @@ async def _process_audio_upload(file: UploadFile, note: str, save: bool) -> dict
         "filename": original_name,
         "result": local,
         "text": transcript or note,
-        "extra": {"transcript": transcript, "ai_error": ai_error, "chars": len(transcript)},
+        "extra": {"transcript": transcript, "raw_transcript": raw_transcript, "ai_error": ai_error, "chars": len(transcript)},
     }
     media = {
         "original_name": original_name,
@@ -1495,9 +1507,13 @@ def _apply_ai(result: dict[str, Any], ai_data: dict[str, Any], *, source: str,
             result["suggestions"].append(text)
     result["suggestions"] = result["suggestions"][:8]
     if provider == "deepseek":
-        provider_label = "自定义 API" if runtime_ai.has_override() else "DeepSeek V4.1"
+        if runtime_ai.has_override():
+            base = str((runtime_ai.resolve() or {}).get("base_url") or "").lower()
+            provider_label = "SiliconFlow 文本" if "siliconflow" in base else "自定义 API"
+        else:
+            provider_label = "DeepSeek V4.1"
     else:
-        provider_label = "Qwen"
+        provider_label = "SiliconFlow 视觉" if "siliconflow" in str(config.QWEN_BASE_URL).lower() else "Qwen"
     result["engine"] = {
         "name": f"guardian-{provider}",
         "ai": True,

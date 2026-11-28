@@ -104,6 +104,19 @@ QWEN_TIMEOUT = int(os.getenv("QWEN_TIMEOUT", "60"))
 QWEN_ENABLED = bool(QWEN_API_KEY)
 
 # --------------------------------------------------------------------------
+# SiliconFlow 语音识别与后处理（独立 Key，不影响文本/视觉）
+# --------------------------------------------------------------------------
+ASR_API_KEY = os.getenv("SILICONFLOW_ASR_API_KEY", "").strip()
+ASR_BASE_URL = os.getenv("SILICONFLOW_ASR_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
+ASR_MODEL = os.getenv("SILICONFLOW_ASR_MODEL", "XingChenAGI/XingChenASR-V3.2")
+ASR_TIMEOUT = int(os.getenv("SILICONFLOW_ASR_TIMEOUT", "120"))
+POSTPROCESS_API_KEY = os.getenv("SILICONFLOW_POST_API_KEY", "").strip()
+POSTPROCESS_BASE_URL = os.getenv("SILICONFLOW_POST_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
+POSTPROCESS_MODEL = os.getenv("SILICONFLOW_POST_MODEL", "THUDM/GLM-Z1-9B-0414")
+POSTPROCESS_TIMEOUT = int(os.getenv("SILICONFLOW_POST_TIMEOUT", "60"))
+ASR_ENABLED = bool(ASR_API_KEY)
+
+# --------------------------------------------------------------------------
 # 上传限制
 # --------------------------------------------------------------------------
 MAX_IMAGE_MB = int(os.getenv("MAX_IMAGE_MB", "10"))
