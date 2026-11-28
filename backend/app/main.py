@@ -35,6 +35,7 @@ from . import (ai_common, ai_policy, analyzer, case_library, case_matcher, confi
 from .text_normalize import preprocess_text
 
 STARTED_AT = time.time()
+API_STATUS_PATH = config.DATA_DIR / "api_status.json"
 
 # 不是有效聊天对象的名字：窗口/软件通用名称，禁止作为对话库 contact_id。
 GENERIC_CONTACT_NAMES = {"", "QQ", "TIM", "微信", "WeChat", "搜索", "发送", "未知用户"}
@@ -512,6 +513,16 @@ def _test_saved_api(user: dict[str, Any]) -> dict[str, Any] | None:
     user_db.set_api_status(int(user["user_id"]), "ok" if result.get("ok") else "error")
     if not result.get("ok"):
         runtime_ai.deactivate()
+    try:
+        API_STATUS_PATH.write_text(json.dumps({
+            "ts": time.time(),
+            "ok": bool(result.get("ok")),
+            "message": str(result.get("message") or "")[:300],
+            "model": str(cfg.get("model") or ""),
+            "user_id": int(user["user_id"]),
+        }, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
     return result
 
 
@@ -560,6 +571,20 @@ def api_auth_quota(request: Request) -> dict[str, Any]:
         "used_percent": round(used / limit * 100, 2) if limit else 0,
         "max_users": config.MAX_USERS,
     }
+
+
+@app.post("/api/internal/api-test")
+def api_internal_api_test(request: Request) -> dict[str, Any]:
+    if not security.is_internal_request(request):
+        raise HTTPException(status_code=403, detail="仅限本机托盘")
+    root = user_db.get_user(1001)
+    if not root:
+        return {"ok": True, "configured": False, "result": None}
+    cfg = user_db.api_config(root)
+    if not cfg["configured"]:
+        return {"ok": True, "configured": False, "result": None}
+    result = _test_saved_api(root)
+    return {"ok": True, "configured": True, "result": result}
 
 
 @app.get("/api/auth/preferences")

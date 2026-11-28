@@ -2343,9 +2343,10 @@
     if (!prefs || typeof prefs !== 'object') return;
     prefsApplying = true;
     try {
-      if (prefs.view && document.getElementById('view-' + prefs.view)) {
-        switchView(prefs.view);
-        history.replaceState(null, '', '#' + prefs.view);
+      // 默认每次登录都回到 AI 管家；其他页面偏好仍保留但不作为首屏。
+      if (document.getElementById('view-monitor')) {
+        switchView('monitor');
+        history.replaceState(null, '', '#monitor');
       }
       if (prefs.province) {
         var input = $('region-select');
@@ -2369,6 +2370,34 @@
 
   window.GuardianApplyPreferences = applyUiPreferences;
 
+  var heartbeatTimer = null;
+  var heartbeatFailures = 0;
+
+  function stopBackendHeartbeat() {
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+    heartbeatFailures = 0;
+  }
+
+  function startBackendHeartbeat() {
+    stopBackendHeartbeat();
+    heartbeatTimer = window.setInterval(function () {
+      API.get('/api/health').then(function () {
+        heartbeatFailures = 0;
+      }).catch(function () {
+        heartbeatFailures += 1;
+        if (heartbeatFailures < 5) return;
+        stopBackendHeartbeat();
+        try { window.close(); } catch (error) {}
+        document.body.innerHTML = '<div style="font-family:Microsoft YaHei;padding:60px;text-align:center;color:#1f4e79"><h2>Guardian-AI 后台已退出</h2><p>本地服务已停止，请重新双击桌面 Guardian-AI 启动。</p></div>';
+        window.setTimeout(function () { try { location.href = 'about:blank'; } catch (error) {} }, 1200);
+      });
+    }, 3000);
+  }
+
+  window.GuardianStartHeartbeat = startBackendHeartbeat;
+  window.GuardianStopHeartbeat = stopBackendHeartbeat;
+
   function loadConfig() {
     API.get('/api/config').then(function (data) {
       if (data.ai && data.ai.enabled) {
@@ -2389,6 +2418,7 @@
 
   window.GuardianReload = function () {
     if (!window.GuardianUserKey) return;
+    startBackendHeartbeat();
     loadKnowledge();
     loadConfig();
     initProvinceCases();

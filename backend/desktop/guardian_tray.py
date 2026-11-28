@@ -44,6 +44,7 @@ PID_PATH = config.DATA_DIR / "tray.pid"
 BACKEND_PID = config.DATA_DIR / "backend.pid"
 TRAY_LOG = config.DATA_DIR / "tray.log"
 API_BASE = "http://127.0.0.1:8000"
+API_STATUS_PATH = config.DATA_DIR / "api_status.json"
 POLL_SECONDS = 1.5
 ALERT_COOLDOWN = 600
 _last_hash = ""
@@ -51,6 +52,7 @@ _last_alert_at = 0.0
 _last_alert_key = ""
 _last_ocr_at = 0.0
 _last_ai_alert_id = ""
+_last_api_status_ts = 0.0
 GENERIC_CONTACTS = {"微信", "WeChat", "QQ", "TIM", "搜索", "发送", "未知用户"}
 # 窗口标题/联系人对比时常见简繁差异归一(QQ 昵称常用繁体)。
 _TITLE_SIMPLIFY = str.maketrans({"舊": "旧", "裏": "里", "後": "后", "東": "东"})
@@ -709,11 +711,28 @@ def check_ai_alert() -> None:
         pass
 
 
+def check_api_status() -> None:
+    global _last_api_status_ts
+    try:
+        data = json.loads(API_STATUS_PATH.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return
+    ts = float(data.get("ts") or 0)
+    if ts <= _last_api_status_ts:
+        return
+    _last_api_status_ts = ts
+    ok = bool(data.get("ok"))
+    message = str(data.get("message") or "")[:180]
+    model = str(data.get("model") or "")
+    _notify_api(("连接成功：" + (model or message)) if ok else ("连接失败：" + message), ok)
+
+
 def tick() -> None:
     global _last_hash, _last_alert_at, _last_alert_key
     if _paused or _stop.is_set():
         return
     check_ai_alert()
+    check_api_status()
     found = foreground_window()
     active = bool(found and allowed(found[0]))
     alert_overlay.set_foreground(active)
@@ -832,8 +851,102 @@ def quit_app(icon: Icon, item: MenuItem) -> None:
     icon.stop()
 
 
+def _notify_api(message: str, ok: bool) -> None:
+    try:
+        from winotify import Notification
+        Notification(
+            app_id="Guardian-AI",
+            title="Guardian-AI API 连接成功" if ok else "Guardian-AI API 连接失败",
+            msg=message[:180],
+            duration="short",
+        ).show()
+    except Exception:  # noqa: BLE001
+        try:
+            if _icon:
+                _icon.notify(message[:180], "Guardian-AI")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _api_test_once() -> dict:
+    headers = {
+        "Content-Type": "application/json",
+        "X-Guardian-Token": security.get_local_token(),
+        "X-Guardian-Internal": security.get_internal_token(),
+    }
+    request = Request(API_BASE + "/api/internal/api-test", data=b"{}", headers=headers, method="POST")
+    with urlopen(request, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _restart_backend() -> bool:
+    """只重启 Guardian-AI 后端，不重启 Windows。"""
+    stop_backend()
+    time.sleep(1.5)
+    try:
+        from backend.desktop import launcher
+        return bool(launcher.start_backend())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def startup_api_check() -> None:
+    # 等后端就绪后测试 root/公共 API；失败则重启后端，共 3 次。
+    for _ in range(30):
+        try:
+            with urlopen(API_BASE + "/api/health", timeout=2):
+                break
+        except Exception:  # noqa: BLE001
+            time.sleep(1)
+    last_message = "API 未返回结果"
+    for attempt in range(1, 4):
+        if _stop.is_set():
+            return
+        try:
+            data = _api_test_once()
+            if not data.get("configured"):
+                _log("API 未配置，跳过启动测试")
+                return
+            result = data.get("result") or {}
+            if result.get("ok"):
+                model = result.get("model") or result.get("message") or "已连接"
+                _notify_api("连接成功：" + str(model), True)
+                return
+            last_message = str(result.get("message") or "连接失败")
+        except Exception as exc:  # noqa: BLE001
+            last_message = str(exc)[:160]
+        _log(f"API 启动测试失败（第 {attempt}/3 次）：{last_message}")
+        _notify_api(f"第 {attempt}/3 次失败：{last_message}", False)
+        if attempt < 3:
+            _restart_backend()
+            time.sleep(2)
+    try:
+        ctypes.windll.user32.MessageBoxW(
+            None,
+            "Guardian-AI 连续 3 次无法连接 AI API，程序将退出。\n\n" + last_message,
+            "Guardian-AI",
+            0x10,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    _stop.set()
+    try:
+        alert_overlay.shutdown()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        stop_backend()
+    except Exception:  # noqa: BLE001
+        pass
+    if _icon:
+        try:
+            _icon.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def main() -> None:
-    global _allowed_titles, _paused, _icon, _TRAY_MUTEX
+    global _allowed_titles, _paused, _icon, _TRAY_MUTEX, _last_api_status_ts
     _TRAY_MUTEX = single_instance.acquire()
     if _TRAY_MUTEX is None:
         return
@@ -858,7 +971,12 @@ def main() -> None:
     )
     PID_PATH.parent.mkdir(parents=True, exist_ok=True)
     PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
+    try:
+        _last_api_status_ts = float(json.loads(API_STATUS_PATH.read_text(encoding="utf-8")).get("ts") or 0)
+    except Exception:  # noqa: BLE001
+        _last_api_status_ts = 0.0
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=startup_api_check, daemon=True).start()
     try:
         _icon.run()
     finally:

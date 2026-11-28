@@ -186,6 +186,7 @@
       }
     } else {
       auth.reloadKey = '';
+      if (window.GuardianStopHeartbeat) window.GuardianStopHeartbeat();
       if (lock) lock.hidden = false;
       document.body.classList.add('auth-locked');
     }

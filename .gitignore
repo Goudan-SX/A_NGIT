@@ -72,3 +72,5 @@ access_key.txt
 backend/data/.internal_api_token
 # 每用户专属 SQLite 运行数据
 backend/data/users/
+# 托盘 API 状态
+backend/data/api_status.json
