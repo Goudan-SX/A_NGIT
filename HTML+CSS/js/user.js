@@ -178,6 +178,11 @@
       if (window.GuardianReload && auth.reloadKey !== dataKey) {
         auth.reloadKey = dataKey;
         window.GuardianReload();
+        API.get('/api/auth/preferences').then(function (res) {
+          if (auth.user && auth.user.user_key === dataKey && window.GuardianApplyPreferences) {
+            window.GuardianApplyPreferences(res.preferences || {});
+          }
+        }).catch(function () {});
       }
     } else {
       auth.reloadKey = '';

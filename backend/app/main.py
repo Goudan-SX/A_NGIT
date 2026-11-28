@@ -209,6 +209,10 @@ class ApiConfigRequest(BaseModel):
     clear: bool = False
 
 
+class PreferencesRequest(BaseModel):
+    preferences: dict[str, Any] = Field(default_factory=dict)
+
+
 class ImageCaptureRequest(BaseModel):
     id: str = Field(default="", max_length=120)
     name: str = Field(default="", max_length=200)
@@ -556,6 +560,33 @@ def api_auth_quota(request: Request) -> dict[str, Any]:
         "used_percent": round(used / limit * 100, 2) if limit else 0,
         "max_users": config.MAX_USERS,
     }
+
+
+@app.get("/api/auth/preferences")
+def api_auth_preferences(request: Request) -> dict[str, Any]:
+    user = _current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    raw = user_db.get_user_data(int(user["user_id"]), "ui_preferences")
+    try:
+        data = json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        data = {}
+    return {"ok": True, "preferences": data if isinstance(data, dict) else {}}
+
+
+@app.put("/api/auth/preferences")
+def api_auth_save_preferences(payload: PreferencesRequest, request: Request) -> dict[str, Any]:
+    user = _current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    allowed = {"view", "province", "autoAnalyze", "monitorSync", "hideMarkers"}
+    clean = {key: payload.preferences.get(key) for key in allowed if key in payload.preferences}
+    text = json.dumps(clean, ensure_ascii=False)
+    if len(text) > 16000:
+        raise HTTPException(status_code=400, detail="偏好数据过大")
+    user_db.upsert_user_data(int(user["user_id"]), "ui_preferences", text)
+    return {"ok": True, "preferences": clean}
 
 
 @app.get("/api/auth/me")
