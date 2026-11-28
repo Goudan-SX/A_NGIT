@@ -324,7 +324,7 @@ Client 通过 Edge/Chrome 应用窗口打开中心地址，不接触 SQL Server�
 ### 7.2 Client 安装
 
 1. 普通用户只拿 Client 包。
-2. 运行 `Client-Setup.bat`，默认 `D:\Guardian-AI\client`。
+2. 运行 `Guardian-AI-Setup.exe`（独立 WinForms 安装器，无需 Python/PowerShell），默认 `D:\Guardian-AI\client`。
 3. 服务器地址已预填；创建桌面/开始菜单快捷方式。
 4. 不装 Python/数据库；登录用邮箱+密码+访问密钥。
 
