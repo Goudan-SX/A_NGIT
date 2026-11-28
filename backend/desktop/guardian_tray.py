@@ -239,6 +239,46 @@ _EXCLUDE_TITLE_KEYWORDS = (
     "资源管理器", "记事本", "notepad",
 )
 
+# QQ 的窗口标题通常只显示当前登录昵称（例如"日故里草木深"），
+# 不能只靠标题判断软件；同时检查窗口类和进程名。
+_ALLOWED_WINDOW_CLASSES = {
+    "TXGuiFoundation",          # QQ / TIM
+    "WeChatMainWndForPC",       # 微信 PC
+    "WeChatMainWnd",            # 旧版微信
+    "WeWorkWindow",             # 企业微信
+}
+_ALLOWED_PROCESSES = {"qq.exe", "tim.exe", "wechat.exe", "weixin.exe", "wxwork.exe", "wework.exe"}
+
+
+def _foreground_identity() -> tuple[str, str]:
+    """返回前台窗口的 (类名, 进程 exe 名)，失败返回空串。"""
+    try:
+        control = auto.GetForegroundControl()
+        if not control:
+            return "", ""
+        top = control.GetTopLevelControl()
+        class_name = str(getattr(top, "ClassName", "") or "")
+        pid = int(getattr(top, "ProcessId", 0) or 0)
+        process_name = ""
+        if pid:
+            kernel32 = ctypes.windll.kernel32
+            kernel32.OpenProcess.restype = ctypes.c_void_p
+            kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
+            kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint32)]
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if handle:
+                try:
+                    buf = ctypes.create_unicode_buffer(1024)
+                    size = ctypes.c_uint(1024)
+                    if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                        process_name = os.path.basename(buf.value).lower()
+                finally:
+                    kernel32.CloseHandle(handle)
+        return class_name, process_name
+    except Exception:  # noqa: BLE001
+        return "", ""
+
 
 def allowed(title: str) -> bool:
     if not title:
@@ -247,7 +287,14 @@ def allowed(title: str) -> bool:
     for kw in _EXCLUDE_TITLE_KEYWORDS:
         if kw in title_lower:
             return False
-    return any(item and (item in title) for item in _allowed_titles)
+    if any(item and (item in title) for item in _allowed_titles):
+        return True
+    class_name, process_name = _foreground_identity()
+    if class_name in _ALLOWED_WINDOW_CLASSES:
+        return True
+    if process_name in _ALLOWED_PROCESSES:
+        return True
+    return False
 
 
 def collect_chat_texts(control, pane_left: int, top_y: int, deadline: float,
