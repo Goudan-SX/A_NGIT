@@ -116,6 +116,13 @@ POSTPROCESS_MODEL = os.getenv("SILICONFLOW_POST_MODEL", "THUDM/GLM-Z1-9B-0414")
 POSTPROCESS_TIMEOUT = int(os.getenv("SILICONFLOW_POST_TIMEOUT", "60"))
 ASR_ENABLED = bool(ASR_API_KEY)
 
+# 分担模型（后台/低优先级任务，独立 Key）
+SHARE_API_KEY = os.getenv("SILICONFLOW_SHARE_API_KEY", "").strip()
+SHARE_BASE_URL = os.getenv("SILICONFLOW_SHARE_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
+SHARE_MODEL = os.getenv("SILICONFLOW_SHARE_MODEL", "Qwen/Qwen3-8B")
+SHARE_TIMEOUT = int(os.getenv("SILICONFLOW_SHARE_TIMEOUT", "180"))
+SHARE_ENABLED = bool(SHARE_API_KEY)
+
 # --------------------------------------------------------------------------
 # 上传限制
 # --------------------------------------------------------------------------

@@ -66,10 +66,11 @@ Guardian-AI 是一个本地运行的 Web + FastAPI 后端反诈识别系统，�
 
 服务器 `.env` 可配置以下默认模型；用户不配置自己的 API 时沿用默认：
 
-- 文本：`Qwen/Qwen2.5-7B-Instruct`
+- 文本主模型：`THUDM/GLM-4-9B-0414`
 - 视觉：`Qwen/Qwen3.5-4B`
-- 语音识别：`XingChenAGI/XingChenASR-V3.2`
-- 语音后处理：`THUDM/GLM-Z1-9B-0414`
+- 语音识别：`FunAudioLLM/SenseVoiceSmall`
+- 语音后处理：`Qwen/Qwen2.5-7B-Instruct`
+- 分担模型：`Qwen/Qwen3-8B`（主模型故障时顶替；正常时后台汇总全部聊天并给总体诈骗概率）
 
 API 页仍保留“使用免费公共 API（Pollinations）”预设；用户保存自己的 API 后优先使用自己的配置。
 

@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from . import config
+from . import ai_common, config
 
 
 class SiliconFlowError(RuntimeError):
@@ -23,8 +23,56 @@ def postprocess_enabled() -> bool:
     return bool(config.POSTPROCESS_API_KEY)
 
 
+def share_enabled() -> bool:
+    return bool(config.SHARE_API_KEY)
+
+
+SHARE_SYSTEM_PROMPT = """你是反诈复核员。只输出 JSON：{"risk_score":0到100,"scam_type":"","summary":"","signals":[{"label":"","dimension":"script|financial|info|channel|identity","weight":0,"evidence":""}],"suggestions":[]}。重点关注代收代转、账户备案、验证码、屏幕共享、转账。"""
+
+
+def _share_chat(text: str) -> dict[str, Any]:
+    if not share_enabled():
+        raise SiliconFlowError("未配置 SILICONFLOW_SHARE_API_KEY")
+    payload = {
+        "model": config.SHARE_MODEL,
+        "temperature": 0.1,
+        "max_tokens": 700,
+        "messages": [
+            {"role": "system", "content": SHARE_SYSTEM_PROMPT},
+            {"role": "user", "content": text[:8000]},
+        ],
+    }
+    request = urllib.request.Request(
+        config.SHARE_BASE_URL + "/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={"Authorization": f"Bearer {config.SHARE_API_KEY}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=config.SHARE_TIMEOUT) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        content = data["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
+        parsed = ai_common.extract_json(str(content))
+        if not parsed:
+            raise SiliconFlowError("分担模型结果不是有效 JSON")
+        return parsed
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise SiliconFlowError(f"分担模型 HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise SiliconFlowError(f"分担模型请求失败：{exc}") from exc
+
+
+def share_analyze_text(text: str) -> dict[str, Any]:
+    return _share_chat(text)
+
+
 def status() -> dict[str, Any]:
     return {
+        "share_enabled": share_enabled(),
+        "share_model": config.SHARE_MODEL,
         "asr_enabled": asr_enabled(),
         "asr_base_url": config.ASR_BASE_URL,
         "asr_model": config.ASR_MODEL,

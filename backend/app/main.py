@@ -16,8 +16,10 @@ import json
 import mimetypes
 import os
 import re
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -36,6 +38,10 @@ from .text_normalize import preprocess_text
 
 STARTED_AT = time.time()
 API_STATUS_PATH = config.DATA_DIR / "api_status.json"
+SHARE_OVERALL_PATH = config.DATA_DIR / "share_overall.json"
+_SHARE_OVERALL_LOCK = threading.Lock()
+_SHARE_OVERALL_LAST: dict[str, float] = {}
+_SHARE_OVERALL_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="guardian-share")
 
 # 不是有效聊天对象的名字：窗口/软件通用名称，禁止作为对话库 contact_id。
 GENERIC_CONTACT_NAMES = {"", "QQ", "TIM", "微信", "WeChat", "搜索", "发送", "未知用户"}
@@ -451,6 +457,7 @@ def api_config() -> dict[str, Any]:
         "providers": {
             "text": {"enabled": deepseek.is_enabled(), "model": (runtime_ai.resolve() or {}).get("model") or config.DEEPSEEK_MODEL},
             "vision": {"enabled": qwen.is_enabled(), "model": config.QWEN_VL_MODEL},
+            "share": {"enabled": siliconflow.share_enabled(), "model": config.SHARE_MODEL},
             "asr": siliconflow.status(),
             "postprocess": {"enabled": siliconflow.postprocess_enabled(), "model": config.POSTPROCESS_MODEL},
         },
@@ -855,6 +862,66 @@ def api_logs(
 # --------------------------------------------------------------------------
 # 文本分析
 # --------------------------------------------------------------------------
+SHARE_OPINIONS_PATH = config.DATA_DIR / "share_opinions.jsonl"
+
+
+def _share_second_opinion(text: str, primary: dict[str, Any]) -> None:
+    """低优先级后台任务：分担模型二次意见，不阻塞用户响应。"""
+    try:
+        data = siliconflow.share_analyze_text(text)
+        record = {
+            "ts": time.time(),
+            "hash": hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()[:16],
+            "primary_score": int(primary.get("risk_score") or 0),
+            "share_score": int(data.get("risk_score") or 0),
+            "scam_type": str(data.get("scam_type") or "")[:80],
+        }
+        SHARE_OPINIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with SHARE_OPINIONS_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _read_share_overall() -> dict[str, Any]:
+    try:
+        return json.loads(SHARE_OVERALL_PATH.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _share_overall_worker(contact: str, full_text: str) -> None:
+    try:
+        data = siliconflow.share_analyze_text(full_text)
+        record = {
+            "contact": contact,
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "risk_score": int(data.get("risk_score") or 0),
+            "scam_type": str(data.get("scam_type") or "")[:80],
+            "summary": str(data.get("summary") or "")[:300],
+            "chars": len(full_text),
+        }
+        with _SHARE_OVERALL_LOCK:
+            cache = _read_share_overall()
+            cache[contact] = record
+            SHARE_OVERALL_PATH.parent.mkdir(parents=True, exist_ok=True)
+            SHARE_OVERALL_PATH.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _maybe_share_overall(contact: str, full_text: str) -> None:
+    """低优先级：用分担模型汇总同一对方全部聊天，60 秒节流，不阻塞监测。"""
+    if not siliconflow.share_enabled() or not contact or len(full_text.strip()) < 20:
+        return
+    now = time.time()
+    with _SHARE_OVERALL_LOCK:
+        if now - _SHARE_OVERALL_LAST.get(contact, 0) < 60:
+            return
+        _SHARE_OVERALL_LAST[contact] = now
+    _SHARE_OVERALL_EXECUTOR.submit(_share_overall_worker, contact, full_text)
+
+
 def _enhance_text_with_ai(result: dict[str, Any], text: str, errors: list[str] | None = None) -> dict[str, Any]:
     if not text.strip():
         return result
@@ -879,6 +946,15 @@ def _enhance_text_with_ai(result: dict[str, Any], text: str, errors: list[str] |
             result["engine"]["note"] = f"Qwen 文本调用失败，已降级为本地规则：{str(exc)[:120]}"
             if errors is not None:
                 errors.append(f"Qwen 文本分析失败：{str(exc)[:160]}")
+    if siliconflow.share_enabled():
+        try:
+            ai_data = siliconflow.share_analyze_text(text)
+            result = _apply_ai(result, ai_data, source="text", provider="share")
+            result["engine"]["note"] = "Guardian-AI · Qwen3-8B 分担模型精判"
+            return result
+        except Exception as exc:  # noqa: BLE001
+            if errors is not None:
+                errors.append(f"分担模型分析失败：{str(exc)[:160]}")
     return result
 
 
@@ -1037,6 +1113,7 @@ def _refine_monitor(payload: MonitorAnalyzeRequest) -> None:
         result = analyzer.build_hit_contract(result, full_text)
         result["created_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         result["match"] = match
+        _maybe_share_overall(contact, full_text)
         time.sleep(0.8)
         # 4. 更新库存 AI 最终结果（text 保持完整累积文本，全量入库无门槛）
         conversation_store.save(
@@ -1116,6 +1193,12 @@ def api_monitor_latest() -> dict[str, Any]:
     return {"ok": True, "item": monitor_state.latest()}
 
 
+@app.get("/api/monitor/overall")
+def api_monitor_overall(contact: str = Query(..., min_length=1, max_length=120)) -> dict[str, Any]:
+    cache = _read_share_overall()
+    return {"ok": True, "item": cache.get(contact)}
+
+
 @app.post("/api/analyze/preview")
 def analyze_preview(payload: TextAnalyzeRequest) -> dict[str, Any]:
     """Web 快速预判：只跑本地规则，不写库、不调外部模型。"""
@@ -1126,7 +1209,7 @@ def analyze_preview(payload: TextAnalyzeRequest) -> dict[str, Any]:
 
 
 @app.post("/api/analyze/text")
-def analyze_text_endpoint(payload: TextAnalyzeRequest) -> dict[str, Any]:
+def analyze_text_endpoint(payload: TextAnalyzeRequest, background: BackgroundTasks) -> dict[str, Any]:
     started = time.perf_counter()
     try:
         user_db.ensure_storage_quota(tenant.user_id(), len(payload.text.encode("utf-8")))
@@ -1135,6 +1218,8 @@ def analyze_text_endpoint(payload: TextAnalyzeRequest) -> dict[str, Any]:
     result, match = _analyze_text_with_case(payload.text, skip_ai=False)
     result = analyzer.build_hit_contract(result, payload.text)
     result["created_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    if siliconflow.share_enabled() and len(payload.text.strip()) >= 20 and (result.get("engine") or {}).get("provider") != "share":
+        background.add_task(_share_second_opinion, payload.text, result)
     analysis_id = None
     if payload.save and payload.text.strip():
         try:
