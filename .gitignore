@@ -68,3 +68,5 @@ dist/
 
 # 统一访问密钥（只保留在本机）
 access_key.txt
+# 托盘/后台内部令牌
+backend/data/.internal_api_token

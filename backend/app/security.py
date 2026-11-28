@@ -14,6 +14,8 @@ from fastapi import Header, HTTPException, Request, Response
 from . import config
 
 TOKEN_FILE = config.DATA_DIR / ".local_api_token"
+INTERNAL_TOKEN_FILE = config.DATA_DIR / ".internal_api_token"
+INTERNAL_HEADER = "X-Guardian-Internal"
 COOKIE_NAME = "guardian_local_token"
 
 
@@ -28,6 +30,23 @@ def get_local_token() -> str:
     value = secrets.token_urlsafe(32)
     TOKEN_FILE.write_text(value, encoding="utf-8")
     return value
+
+
+def get_internal_token() -> str:
+    """托盘/后台进程使用的内部令牌，不写入浏览器 Cookie。"""
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if INTERNAL_TOKEN_FILE.exists():
+        value = INTERNAL_TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if value:
+            return value
+    value = secrets.token_urlsafe(32)
+    INTERNAL_TOKEN_FILE.write_text(value, encoding="utf-8")
+    return value
+
+
+def is_internal_request(request: Request) -> bool:
+    candidate = (request.headers.get(INTERNAL_HEADER) or "").strip()
+    return bool(candidate) and hmac.compare_digest(candidate, get_internal_token()) and is_loopback_request(request)
 
 
 def set_token_cookie(response: Response) -> None:

@@ -168,9 +168,22 @@
 
   function renderUser(user) {
     auth.user = user || null;
-    var dataKey = user && user.user_key ? user.user_key : 'u1001:root';
+    var dataKey = user && user.user_key ? user.user_key : '';
     window.GuardianUserKey = dataKey;
     if (window.GuardianSetUserKey) window.GuardianSetUserKey(dataKey);
+    var lock = $('auth-lock');
+    if (user) {
+      if (lock) lock.hidden = true;
+      document.body.classList.remove('auth-locked');
+      if (window.GuardianReload && auth.reloadKey !== dataKey) {
+        auth.reloadKey = dataKey;
+        window.GuardianReload();
+      }
+    } else {
+      auth.reloadKey = '';
+      if (lock) lock.hidden = false;
+      document.body.classList.add('auth-locked');
+    }
     var guest = $('user-guest');
     var chip = $('user-chip');
     if (user) {
@@ -512,6 +525,8 @@
     if (form) form.addEventListener('submit', submitAuth);
     var logoutBtn = $('auth-logout');
     if (logoutBtn) logoutBtn.addEventListener('click', logout);
+    var lockLogin = $('auth-lock-login');
+    if (lockLogin) lockLogin.addEventListener('click', function () { openAuth('login'); });
     var gotoApi = $('auth-goto-api');
     if (gotoApi) gotoApi.addEventListener('click', function () {
       closeAuth();

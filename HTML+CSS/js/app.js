@@ -1086,18 +1086,23 @@
   var incomingMediaIds = {};
 
   function captureKey() {
-    return IMAGE_CAPTURE_KEY + ':' + (window.GuardianUserKey || 'u1001:root');
+    if (!window.GuardianUserKey) return null;
+    return IMAGE_CAPTURE_KEY + ':' + window.GuardianUserKey;
   }
 
   function loadImageCaptures() {
+    var key = captureKey();
+    if (!key) return [];
     try {
-      return JSON.parse(localStorage.getItem(captureKey()) || '[]');
+      return JSON.parse(localStorage.getItem(key) || '[]');
     } catch (error) {
       return [];
     }
   }
 
   function saveImageCaptures(items) {
+    var key = captureKey();
+    if (!key) return false;
     var list = items.slice(0, 24);
     if (!list.length) {
       localStorage.removeItem(captureKey());
@@ -1121,6 +1126,34 @@
       }
     }
     return false;
+  }
+
+  function syncImageCapture(record) {
+    if (!window.GuardianUserKey || !record) return;
+    API.postJson('/api/images/collection', record).catch(function () {});
+  }
+
+  function refreshImageCaptures() {
+    if (!window.GuardianUserKey) {
+      renderImageCaptures();
+      return;
+    }
+    var local = loadImageCaptures();
+    API.get('/api/images/collection').then(function (data) {
+      var items = data.items || [];
+      var key = captureKey();
+      // 首次升级：把该用户浏览器里的旧采集同步到专属数据库
+      if (!items.length && local.length) {
+        local.forEach(function (item) { syncImageCapture(item); });
+        renderImageCaptures();
+        return;
+      }
+      if (key) {
+        if (items.length) localStorage.setItem(key, JSON.stringify(items));
+        else localStorage.removeItem(key);
+      }
+      renderImageCaptures();
+    }).catch(function () {});
   }
 
   function makeThumbnail(url) {
@@ -1169,10 +1202,12 @@
       record.source = item.source || 'upload';
       record.components = result.guardian && result.guardian.components ? result.guardian.components : [];
       if (!existing) captures.unshift(record);
+      syncImageCapture(record);
       if (!record.thumbnail) {
         makeThumbnail(item.url).then(function (thumb) {
           record.thumbnail = thumb;
           saveImageCaptures(captures);
+          syncImageCapture(record);
           renderImageCaptures();
         });
       }
@@ -1257,14 +1292,17 @@
     var items = loadImageCaptures().filter(function (item) { return item.id !== id; });
     saveImageCaptures(items);
     renderImageCaptures();
+    if (window.GuardianUserKey) API.remove('/api/images/collection/' + encodeURIComponent(id)).catch(function () {});
     toast('已删除该图片采集', 'success');
   }
 
   function clearImageCaptures() {
     if (!loadImageCaptures().length) return;
     if (!window.confirm('确定清空所有图片采集吗？')) return;
-    localStorage.removeItem(captureKey());
+    var key = captureKey();
+    if (key) localStorage.removeItem(key);
     renderImageCaptures();
+    if (window.GuardianUserKey) API.remove('/api/images/collection').catch(function () {});
     toast('已清空图片采集', 'success');
   }
 
@@ -2281,8 +2319,19 @@
   }
 
   window.GuardianSetUserKey = function (key) {
-    window.GuardianUserKey = key || 'u1001:root';
+    window.GuardianUserKey = key || '';
     renderImageCaptures();
+  };
+
+  window.GuardianReload = function () {
+    if (!window.GuardianUserKey) return;
+    loadKnowledge();
+    loadConfig();
+    initProvinceCases();
+    loadContacts();
+    refreshImageCaptures();
+    renderMedia();
+    analyze(false, false);
   };
 
   function init() {

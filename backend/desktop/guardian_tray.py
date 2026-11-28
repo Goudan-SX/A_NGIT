@@ -295,7 +295,7 @@ def detect_chat_layout(rect: tuple[int, int, int, int], window_title: str) -> di
         request = Request(
             API_BASE + "/api/monitor/layout",
             data=payload,
-            headers={"Content-Type": "application/json", "X-Guardian-Token": security.get_local_token()},
+            headers={"Content-Type": "application/json", "X-Guardian-Token": security.get_local_token(), "X-Guardian-Internal": security.get_internal_token()},
             method="POST",
         )
         with urlopen(request, timeout=60) as response:
@@ -328,7 +328,7 @@ def detect_chat_layout(rect: tuple[int, int, int, int], window_title: str) -> di
                     contact_req = Request(
                         API_BASE + "/api/monitor/contact",
                         data=contact_payload,
-                        headers={"Content-Type": "application/json", "X-Guardian-Token": security.get_local_token()},
+                        headers={"Content-Type": "application/json", "X-Guardian-Token": security.get_local_token(), "X-Guardian-Internal": security.get_internal_token()},
                         method="POST",
                     )
                     with urlopen(contact_req, timeout=30) as contact_resp:
@@ -566,7 +566,7 @@ def analyze(text: str, window_title: str) -> dict | None:
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "X-Guardian-Token": token,
+            "X-Guardian-Token": token, "X-Guardian-Internal": security.get_internal_token(),
         },
         method="POST",
     )
@@ -590,7 +590,7 @@ def publish_result(text: str, result: dict, window_title: str) -> None:
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "X-Guardian-Token": token,
+            "X-Guardian-Token": token, "X-Guardian-Internal": security.get_internal_token(),
         },
         method="POST",
     )
@@ -642,7 +642,7 @@ def check_ai_alert() -> None:
     try:
         request = Request(
             API_BASE + "/api/monitor/latest",
-            headers={"Accept": "application/json", "X-Guardian-Token": security.get_local_token()},
+            headers={"Accept": "application/json", "X-Guardian-Token": security.get_local_token(), "X-Guardian-Internal": security.get_internal_token()},
             method="GET",
         )
         with urlopen(request, timeout=3) as response:

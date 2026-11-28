@@ -5,12 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Guardian-AI：面向青年与市民的 AI 诈骗识别助手，支持文本、图片、语音多模态风险研判、每日案例、反诈问答与知识宣传。" />
   <title>Guardian-AI · AI 诈骗识别与个人信息保护助手</title>
-  <link rel="stylesheet" href="../css/style.css?v=1.6.3" />
+  <link rel="stylesheet" href="../css/style.css?v=1.6.7" />
   <link rel="icon" type="image/png" href="../assets/guardian-icon.png" />
 </head>
 
-<body>
+<body class="auth-locked">
   <h1 class="visually-hidden">Guardian-AI · 诈骗风险监测与防骗学习平台</h1>
+
+  <!-- 未登录门禁：后端同时强制 401，前端只负责遮挡与引导 -->
+  <div class="auth-lock" id="auth-lock">
+    <div class="auth-lock__card">
+      <img class="auth-lock__logo" src="../assets/guardian-icon.png" alt="" />
+      <h2>请先登录 Guardian-AI</h2>
+      <p>登录后才能使用检测、对话用户、图片采集和历史数据。未登录用户无法读取数据库。</p>
+      <button class="btn btn--primary" id="auth-lock-login" type="button">登录 / 注册</button>
+      <p class="auth-lock__hint">普通用户需要管理员提供的统一访问密钥。</p>
+    </div>
+  </div>
 
   <!-- ==================== 顶部导航栏 ==================== -->
   <header class="site-header">
@@ -705,8 +716,8 @@
 
   <div class="toast is-hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="../js/api.js?v=1.6.6"></script>
-  <script src="../js/app.js?v=1.6.6"></script>
-  <script src="../js/user.js?v=1.6.6"></script>
+  <script src="../js/api.js?v=1.6.7"></script>
+  <script src="../js/app.js?v=1.6.7"></script>
+  <script src="../js/user.js?v=1.6.7"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import tenant
+from . import tenant, user_storage
 from .analyzer import extract_suspicious_snippets
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "conversations.db"
@@ -37,11 +37,55 @@ _COLUMNS = """
 """
 
 
-def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=5)
+def _db_path(user_id: int) -> Path:
+    if int(user_id) == 1001:
+        return DB_PATH
+    return user_storage.db_path(int(user_id), "conversations.db")
+
+
+def _connect_for(user_id: int) -> sqlite3.Connection:
+    path = _db_path(int(user_id))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=5)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _connect() -> sqlite3.Connection:
+    return _connect_for(tenant.user_id())
+
+
+def ensure_user_db(user_id: int) -> None:
+    """Create the dedicated conversation DB at registration/first login."""
+    uid = int(user_id)
+    with _connect_for(uid) as conn:
+        _init(conn)
+        if uid != 1001 and DB_PATH.exists():
+            existing = conn.execute("SELECT COUNT(*) FROM conversations WHERE user_id = ?", (uid,)).fetchone()[0]
+            if not existing:
+                src = sqlite3.connect(DB_PATH, timeout=5)
+                src.row_factory = sqlite3.Row
+                try:
+                    rows = src.execute("SELECT * FROM conversations WHERE user_id = ?", (uid,)).fetchall()
+                except sqlite3.Error:
+                    rows = []
+                finally:
+                    src.close()
+                for row in rows:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO conversations
+                            (conversation_key, user_id, user_key, contact_id, contact_name,
+                             window_title, text, risk_score, risk_level, risk_label, summary,
+                             result_json, created_at, updated_at, expires_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        [row[k] for k in ("conversation_key", "user_id", "user_key", "contact_id",
+                                          "contact_name", "window_title", "text", "risk_score",
+                                          "risk_level", "risk_label", "summary", "result_json",
+                                          "created_at", "updated_at", "expires_at")],
+                    )
+                conn.commit()
 
 
 def _create_table(conn: sqlite3.Connection) -> None:

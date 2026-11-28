@@ -238,6 +238,13 @@ Client 通过 Edge/Chrome 应用窗口打开中心地址，不接触 SQL Server�
 
 数据库文件位于 `D:\A_NGIT\database\mssql`，备份位于 `database\backup`。
 
+普通用户的“对话用户”和“图片采集”另有专属 SQLite 数据库：
+
+- `backend\data\users\u{user_id}\conversations.db`
+- `backend\data\users\u{user_id}\images.db`
+
+注册/首次登录时自动创建，登录后只访问自己的库；管理员沿用全局对话库。
+
 ### 5.2 核心表
 
 | 表 | 作用 | 关键字段 |
@@ -260,7 +267,8 @@ Client 通过 Edge/Chrome 应用窗口打开中心地址，不接触 SQL Server�
 - 用户键：`u{user_id}:{username}`，例如 `u1001:root`。
 - 对话键：`{user_key}:c:{contact_id}`。
 - 所有个人数据表带 `user_id + user_key`；查询必须带租户条件，禁止跨用户读取。
-- 未登录/托盘/后台任务默认 root，保证历史数据与桌面监测不中断。
+- **未登录请求一律 401**，不再回退 root；只有托盘/后台使用内部令牌按 root 运行，保证桌面监测不中断。
+- 普通用户的对话/图片采集使用上述专属 SQLite 文件，物理隔离；管理员使用全局库。
 
 ### 5.4 数据生命周期
 
@@ -292,7 +300,9 @@ Client 通过 Edge/Chrome 应用窗口打开中心地址，不接触 SQL Server�
 ### 6.3 多租户隔离
 
 - 登录后绑定 user_id/user_key；仓储层自动加租户条件。
+- **未登录只能访问登录/健康检查接口，其他 API 一律 401**；前端同时显示登录门禁。
 - 普通用户只能读写自己的 analyses/images/reports/staging；知识库/案例库全局共享。
+- 普通用户的对话用户/图片采集使用专属 SQLite 数据库，注册/首次登录时创建。
 - 管理员接口仅 root：用户列表、维护任务；没有“任意 SQL 查询”入口。
 
 ### 6.4 公网与数据库边界
@@ -359,6 +369,8 @@ Client 通过 Edge/Chrome 应用窗口打开中心地址，不接触 SQL Server�
 | 客服退款+屏幕共享 | 98 分，极高风险 |
 | 图片/多图 | 单图 OCR/视觉；两图约 10 秒 |
 | 用户隔离 | 普通用户互查 404，admin 接口 403 |
+| 未登录访问 | 数据 API 一律 401，前端显示登录门禁 |
+| 普通用户专属库 | 注册后生成 u{id}/conversations.db、images.db |
 | 无密钥登录 | 400 |
 | root 登录 | 免密钥 200 |
 | 配额 | 1GB/用户，7 用户上限 |

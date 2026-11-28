@@ -4156,3 +4156,34 @@ svg {
   height: 100%;
   object-fit: contain;
 }
+
+
+/* 未登录门禁 */
+.auth-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(235, 243, 252, 0.72);
+  backdrop-filter: blur(6px);
+}
+.auth-lock[hidden] { display: none; }
+.auth-lock__card {
+  width: min(420px, 100%);
+  padding: 34px 32px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(30, 64, 120, 0.22);
+  text-align: center;
+}
+.auth-lock__logo { width: 64px; height: 64px; margin-bottom: 10px; }
+.auth-lock__card h2 { margin: 0 0 12px; color: #1f4e79; font-size: 22px; }
+.auth-lock__card p { margin: 0 0 20px; color: #5b6b80; line-height: 1.7; font-size: 14px; }
+.auth-lock__hint { margin: 16px 0 0 !important; font-size: 12px !important; color: #8a97a8 !important; }
+body.auth-locked { overflow: hidden; }
+body.auth-locked .site-header,
+body.auth-locked .page-main,
+body.auth-locked .site-footer { visibility: hidden; }

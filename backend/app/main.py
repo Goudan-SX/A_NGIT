@@ -30,7 +30,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from . import (ai_common, ai_policy, analyzer, case_library, case_matcher, config, content_store, db, deepseek,
-               conversation_store, guardian, maintenance, monitor_state, ocr, qwen, repository,
+               conversation_store, guardian, image_store, maintenance, monitor_state, ocr, qwen, repository,
                result_cache, runtime_ai, security, tenant, transaction_risk, user_db)
 from .text_normalize import preprocess_text
 
@@ -112,9 +112,17 @@ class ChatRoomManager:
 chat_rooms = ChatRoomManager()
 
 
+PUBLIC_API_PATHS = {
+    "/api/health",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/me",
+}
+
+
 @app.middleware("http")
 async def guardian_guard(request, call_next):
-    """本地令牌 + 机器身份策略：API 默认拒绝无令牌请求。"""
+    """本地令牌 + 强制登录：未登录只能访问登录/健康检查接口。"""
     path = request.url.path
     if path.startswith("/api/") and path != "/api/health":
         header_token = request.headers.get("X-Guardian-Token")
@@ -122,12 +130,15 @@ async def guardian_guard(request, call_next):
             return JSONResponse(status_code=401, content={"detail": "缺少或无效的本地访问令牌"})
     requested_external = request.headers.get("X-Guardian-External-AI", "true").lower() != "false"
     ai_policy.set_deepseek_allowed(security.external_ai_allowed(request) and requested_external)
-    # 租户上下文：带登录 cookie 用登录用户，否则（托盘/后台/未登录）统一回退 root。
     token = request.cookies.get(user_db.COOKIE_NAME)
     try:
         user = user_db.resolve_session(token) if token else None
-    except Exception:  # noqa: BLE001 - 用户库异常不阻断既有本地功能
+    except Exception:  # noqa: BLE001 - 用户库异常不阻断登录接口
         user = None
+    # 未登录不再回退 root 租户；除白名单外一律 401，避免游客读取 root 数据。
+    internal = security.is_internal_request(request)
+    if path.startswith("/api/") and path not in PUBLIC_API_PATHS and request.method != "OPTIONS" and not user and not internal:
+        return JSONResponse(status_code=401, content={"detail": "请先登录后再使用 Guardian-AI"})
     tenant.set_user(user)
     return await call_next(request)
 
@@ -197,6 +208,21 @@ class ApiConfigRequest(BaseModel):
     model: str = Field(default="", max_length=120)
     vision_model: str = Field(default="", max_length=120)
     clear: bool = False
+
+
+class ImageCaptureRequest(BaseModel):
+    id: str = Field(default="", max_length=120)
+    name: str = Field(default="", max_length=200)
+    time: str = Field(default="", max_length=80)
+    thumbnail: str = Field(default="", max_length=500000)
+    score: int = Field(default=0, ge=0, le=100)
+    level: str = Field(default="low", max_length=20)
+    label: str = Field(default="", max_length=40)
+    summary: str = Field(default="", max_length=1000)
+    ocrText: str = Field(default="", max_length=8000)
+    scamType: str = Field(default="", max_length=80)
+    source: str = Field(default="upload", max_length=40)
+    components: list[dict[str, Any]] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------
@@ -304,6 +330,11 @@ async def chat_websocket(websocket: WebSocket, room: str, client_id: str = "", n
 
     只转发当前聊天内容，历史仅保存在内存，不写入 SQL Server。
     """
+    token = websocket.cookies.get(user_db.COOKIE_NAME)
+    user = user_db.resolve_session(token) if token else None
+    if not user:
+        await websocket.close(code=1008)
+        return
     room = (room or "demo")[:64]
     client_id = (client_id or uuid.uuid4().hex)[:64]
     display_name = (name or "访客")[:32]
@@ -372,6 +403,39 @@ def api_conversation(contact_id: str) -> dict[str, Any]:
 @app.delete("/api/conversations/{contact_id}")
 def api_delete_conversation(contact_id: str) -> dict[str, Any]:
     return {"ok": True, "deleted": conversation_store.delete(contact_id)}
+
+
+@app.get("/api/images/collection")
+def api_image_collection(request: Request) -> dict[str, Any]:
+    user = _current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    return {"ok": True, "items": image_store.list_items(int(user["user_id"]))}
+
+
+@app.post("/api/images/collection")
+def api_image_collection_save(payload: ImageCaptureRequest, request: Request) -> dict[str, Any]:
+    user = _current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    item = image_store.save_item(int(user["user_id"]), payload.model_dump())
+    return {"ok": True, "item": item}
+
+
+@app.delete("/api/images/collection/{item_id}")
+def api_image_collection_delete(item_id: str, request: Request) -> dict[str, Any]:
+    user = _current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    return {"ok": True, "deleted": image_store.delete_item(int(user["user_id"]), item_id)}
+
+
+@app.delete("/api/images/collection")
+def api_image_collection_clear(request: Request) -> dict[str, Any]:
+    user = _current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    return {"ok": True, "deleted": image_store.clear(int(user["user_id"]))}
 
 
 @app.get("/api/config")

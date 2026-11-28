@@ -306,6 +306,14 @@ def login_or_register(username: str, password: str, access_key: str = "") -> tup
         row = query_one("SELECT * FROM dbo.users WHERE user_id = ?", (user_id,))
     if not row:
         raise UserAuthError("用户创建失败，请重试")
+    # 每个用户首次注册/登录时创建专属数据目录与数据库
+    try:
+        from . import conversation_store, image_store, user_storage
+        user_storage.ensure_user_workspace(int(row["user_id"]))
+        conversation_store.ensure_user_db(int(row["user_id"]))
+        image_store.ensure_user_db(int(row["user_id"]))
+    except Exception:  # noqa: BLE001 - 用户库创建失败不回滚登录，下次访问会重试
+        pass
     return row, created
 
 
