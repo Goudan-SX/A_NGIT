@@ -723,6 +723,11 @@ def notify(window_title: str, result: dict) -> None:
         pass
 
 
+def _alert_summary(score: int, result: dict) -> str:
+    text = str(result.get("summary") or "")
+    return re.sub(r"综合风险\s*\d+%", f"综合风险 {score}%", text)
+
+
 def check_ai_alert() -> None:
     """后台 AI 初审完成后，托盘主动拉取并优先弹本机告警。"""
     global _last_ai_alert_id
@@ -742,7 +747,7 @@ def check_ai_alert() -> None:
             return
         _last_ai_alert_id = str(item.get("id") or "")
         window = str(item.get("window") or "当前对话")
-        alert_overlay.alert(score, str(result.get("summary", "")), window)
+        alert_overlay.alert(score, _alert_summary(score, result), window)
         record_alert(window, result)
         notify(window, result)
     except Exception:  # noqa: BLE001
@@ -799,7 +804,7 @@ def tick() -> None:
     )
     score = int(result.get("risk_score", 0))
     if score >= 70:
-        alert_overlay.alert(score, str(result.get("summary", "")), contact)
+        alert_overlay.alert(score, _alert_summary(score, result), contact)
         key = digest[:16]
         if key != _last_alert_key or time.time() - _last_alert_at > ALERT_COOLDOWN:
             _last_alert_key = key

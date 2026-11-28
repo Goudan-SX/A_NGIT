@@ -211,11 +211,9 @@ def _serve() -> None:
     def on_alert(score: int, summary: str, window_title: str) -> None:
         nonlocal last_alert_at, persistent, hide_job
         now = time.monotonic()
-        repeated = (now - last_alert_at) < 60 and last_alert_at > 0
         last_alert_at = now
-        # 分数 >=90 直接红色常驻；70-89 首次白色闪烁、5 秒自动关闭，
-        # 短时间（60 秒内）重复命中也升级为红色常驻。
-        persistent = repeated or score >= 90
+        # 只有 >=90 才是红色常驻；70-89 始终白色闪烁、5 秒自动关闭。
+        persistent = score >= 90
         clear_jobs()
         set_colors(persistent)
         head.configure(text="Guardian-AI · 持续高风险" if persistent else "Guardian-AI 风险提醒")
@@ -228,8 +226,8 @@ def _serve() -> None:
         root.attributes("-topmost", True)
         no_activate()
         fade_in()
-        _log(f"show score={score} persistent={repeated} geom={root.winfo_geometry()}")
-        if repeated:
+        _log(f"show score={score} persistent={persistent} geom={root.winfo_geometry()}")
+        if persistent:
             hide_job = None
         else:
             schedule_hide()
