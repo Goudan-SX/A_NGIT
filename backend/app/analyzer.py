@@ -55,6 +55,7 @@ SCAM_TYPES = [
     "冒充熟人/领导",
     "钓鱼链接/木马",
     "屏幕共享/远程控制",
+    "跑分洗钱/账户出借",
     "信息窃取",
     "暂无明确诈骗类型",
 ]
@@ -97,7 +98,7 @@ SIGNALS: list[dict[str, Any]] = [
         "weight": 8,
         "severity": "high",
         "scam_types": ["冒充公检法"],
-        "patterns": [r"(不要告诉|别告诉|不能告诉|要保密|单独沟通|不要挂断|保持通话|找个安静|不要声张)"],
+        "patterns": [r"(不要告诉|别告诉|不能告诉|别跟.{0,8}(人|别人|其他人|家里|家人).{0,6}说|不要跟.{0,8}(人|别人|其他人).{0,6}说|要保密|单独沟通|不要挂断|保持通话|找个安静|不要声张|别外传)"],
     },
     {
         "id": "high_return",
@@ -230,6 +231,15 @@ SIGNALS: list[dict[str, Any]] = [
         "severity": "critical",
         "scam_types": ["刷单返利"],
         "patterns": [r"(刷单|刷信誉|刷流水|做任务返利|点赞返利|关注返利|助力返利)"],
+    },
+    {
+        "id": "money_mule",
+        "label": "代收代转/过账洗钱",
+        "dim": "financial",
+        "weight": 30,
+        "severity": "critical",
+        "scam_types": ["跑分洗钱/账户出借"],
+        "patterns": [r"(帮我收|帮我接|帮我收一笔|代收|代收款|收一笔钱|收笔钱|过一下账|过一下帐|过账|走账|走一下账|收到.{0,12}(再|后).{0,8}转|到账.{0,12}转|借.{0,8}(卡|账户|收款码)|用.{0,8}(卡|账户).{0,8}(收|转)|跑分|刷流水)"],
     },
     {
         "id": "advance_payment",
@@ -698,6 +708,14 @@ def _dimension_payload(scores: dict[str, int]) -> list[dict[str, Any]]:
     return payload
 
 
+MONEY_MULE_RE = re.compile(
+    r"(帮我收|代收|收一笔钱|收笔钱|过一下账|过一下帐|过账|走账|跑分|刷流水)"
+    r".{0,80}(转|打|给|走)|"
+    r"(过账|过一下帐).{0,30}(别|不要).{0,12}(说|告诉)|"
+    r"(收到|到账).{0,20}(再|后).{0,12}(转|打|给)"
+)
+
+
 def _pii_risk_floor(score: int, pii: list[dict[str, Any]]) -> int:
     """证件/银行卡/验证码组合泄露时，即使话术证据少，也应至少判为中高风险。"""
     types = {item.get("type") for item in pii}
@@ -766,6 +784,8 @@ def _suggestions_for(level: str, scam_type: str, pii: list[dict[str, Any]], link
         items.append("放款前收取保证金、解冻费、认证费的都是诈骗，征信不能靠转账修复。")
     if "游戏" in scam_type:
         items.append("游戏交易请走官方平台，不要脱离平台私下转账。")
+    if "跑分" in scam_type or "过账" in scam_type or "账户出借" in scam_type:
+        items.append("不要替任何人代收、过账或出借银行卡/收款码；这可能成为诈骗赃款转移的一环，已收款不要动，立即联系银行并报警。")
     if "情感" in scam_type:
         items.append("网恋对象频繁谈钱、推荐投资平台时，立即停止投入并保留证据。")
     if links:
@@ -910,6 +930,32 @@ def analyze_text(text: str, *, engine_name: str = "guardian-rule-v1") -> dict[st
     else:
         keyword_boost = 0
     score = max(0, min(100, score + keyword_boost))
+
+    # 代收代转/过账是高危独立组合：即使五维分数未满，也强制拉高到极高风险。
+    mule = MONEY_MULE_RE.search(clean) if not empty else None
+    if mule:
+        score = max(score, 92)
+        votes["跑分洗钱/账户出借"] = votes.get("跑分洗钱/账户出借", 0) + 100
+        scores["financial"] = max(scores["financial"], 30)
+        if not any(item.get("id") == "money_mule_combo" for item in evidence):
+            snippet = clean[max(0, mule.start() - 0):min(len(clean), mule.end() + 40)].strip()
+            raw_start = raw_text.find(snippet)
+            if raw_start < 0:
+                raw_start = 0
+            evidence.append({
+                "id": "money_mule_combo",
+                "label": "代收代转/过账洗钱",
+                "dim": "financial",
+                "weight": 30,
+                "severity": "critical",
+                "count": 1,
+                "evidence": snippet[:800],
+                "protective": False,
+                "source": "rule",
+                "start": raw_start,
+                "end": raw_start + len(snippet),
+            })
+
     level = _level_for(score)
     scam_type = _pick_scam_type(votes, score)
     summary = _summary_for(level, scam_type, score, len([item for item in evidence if not item.get("protective")]), len(pii))

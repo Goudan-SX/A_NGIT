@@ -466,6 +466,18 @@ def _current_user(request: Request) -> dict[str, Any] | None:
     return user_db.resolve_session(request.cookies.get(user_db.COOKIE_NAME))
 
 
+def _activate_default_api() -> dict[str, Any] | None:
+    """普通用户没有自己的 API 配置时，沿用 root 的公共/默认配置。"""
+    root = user_db.get_user(1001)
+    if root:
+        cfg = user_db.api_config(root)
+        if cfg["configured"] and cfg["status"] != "error":
+            runtime_ai.activate(root)
+            return cfg
+    runtime_ai.deactivate()
+    return None
+
+
 def _activate_saved_api(user: dict[str, Any]) -> dict[str, Any] | None:
     """刷新页面时恢复该用户已保存且未标记失败的 API 配置。"""
     row = user_db.get_user(int(user["user_id"]))
@@ -473,8 +485,7 @@ def _activate_saved_api(user: dict[str, Any]) -> dict[str, Any] | None:
         return None
     cfg = user_db.api_config(row)
     if not cfg["configured"] or cfg["status"] == "error":
-        runtime_ai.deactivate()
-        return cfg
+        return _activate_default_api()
     runtime_ai.activate(row)
     return cfg
 
@@ -486,7 +497,7 @@ def _test_saved_api(user: dict[str, Any]) -> dict[str, Any] | None:
         return None
     cfg = user_db.api_config(row)
     if not cfg["configured"]:
-        runtime_ai.deactivate()
+        _activate_default_api()
         return None
     runtime_ai.activate(row)
     result = runtime_ai.test_connection({
@@ -910,21 +921,22 @@ def _analyze_text_with_case(text: str, errors: list[str] | None = None,
         "review_provider": None,
     }
 
-    if skip_ai or (guardian.is_decisive(result) and not force_ai):
+    ai_available = deepseek.is_enabled() or qwen.is_enabled()
+    if skip_ai or not ai_available:
         result["engine"] = {
             "name": "guardian-rule",
             "ai": False,
             "provider": "rule",
-            "note": "Guardian-AI 关键词/规则高置信判定，已跳过 AI",
+            "note": "快速预判，跳过 AI" if skip_ai else "未配置可用 AI，仅本地规则",
         }
-        reason = "fast_preview" if skip_ai else ("high_confidence" if result.get("risk_score", 0) >= 50 else "obvious_low_risk")
-        result["layered"] = {"ai_used": False, "reason": reason}
+        result["layered"] = {"ai_used": False, "reason": "fast_preview" if skip_ai else "no_ai"}
         result_cache.text_cache.set(cache_key, {"result": result, "match": match})
         return result, match
 
+    # 正式检测强制 AI 复审，不再因本地高置信跳过
     result = _enhance_text_with_ai(result, text, errors)
     guardian.compute(text, result, semantic)
-    result["layered"] = {"ai_used": True, "reason": "ambiguous_text"}
+    result["layered"] = {"ai_used": True, "reason": "forced_ai"}
     result["engine"]["name"] = "guardian-ai"
     result["engine"]["note"] = result["engine"].get("note", "Guardian-AI 语义精判")
     result_cache.text_cache.set(cache_key, {"result": result, "match": match})
