@@ -4187,3 +4187,16 @@ body.auth-locked { overflow: hidden; }
 body.auth-locked .site-header,
 body.auth-locked .page-main,
 body.auth-locked .site-footer { visibility: hidden; }
+/* AI 建议回复：分担模型后台生成，不阻塞主分析 */
+.human-reply {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border: 1px solid #d8e6f6;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f8fbff, #eef6ff);
+}
+.human-reply[hidden] { display: none; }
+.human-reply__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.human-reply__title { margin: 0; font-size: 14px; color: #1f4e79; }
+.human-reply__text { margin: 8px 0 0; color: #334155; line-height: 1.75; font-size: 14px; white-space: pre-wrap; }
+

@@ -300,7 +300,60 @@
 
     var engine = result.engine || {};
     setEngine(engineLabel(result), engine.note || '');
+    requestHumanReply(result);
   }
+
+  var lastHumanReplyKey = '';
+
+  function requestHumanReply(result) {
+    var panel = $('human-reply');
+    var textEl = $('human-reply-text');
+    if (!panel || !textEl) return;
+    var score = Number((result && result.risk_score) || 0);
+    var input = $('chat-text');
+    var text = input ? String(input.value || '').trim() : '';
+    if (score < 70 || !text) {
+      hide(panel);
+      lastHumanReplyKey = '';
+      return;
+    }
+    var key = String(score) + '|' + text;
+    if (key === lastHumanReplyKey) return;
+    lastHumanReplyKey = key;
+    show(panel);
+    textEl.textContent = '正在生成更像真人的回复…';
+    API.postJson('/api/ai/human-reply', { text: text, result: result }).then(function (data) {
+      if (key !== lastHumanReplyKey) return;
+      var reply = data && data.reply ? String(data.reply).trim() : '';
+      if (reply) {
+        textEl.textContent = reply;
+      } else {
+        textEl.textContent = '暂时无法生成回复。建议直接拒绝对方，不转账、不提供验证码。';
+      }
+    }).catch(function () {
+      if (key !== lastHumanReplyKey) return;
+      textEl.textContent = '暂时无法生成回复。建议直接拒绝对方，不转账、不提供验证码。';
+    });
+  }
+
+  (function bindHumanReplyCopy() {
+    var btn = $('human-reply-copy');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var text = ($('human-reply-text') || {}).textContent || '';
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { toast('已复制建议回复', 'success'); });
+      } else {
+        var area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); toast('已复制建议回复', 'success'); } catch (error) {}
+        document.body.removeChild(area);
+      }
+    });
+  })();
 
 
   function contractHits(result) {

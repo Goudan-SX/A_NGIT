@@ -69,6 +69,49 @@ def share_analyze_text(text: str) -> dict[str, Any]:
     return _share_chat(text)
 
 
+HUMAN_REPLY_PROMPT = """你是一个普通用户，刚收到一段可疑聊天。请用自然、口语化的中文写一段可以直接回复对方的话：
+- 明确拒绝转账、垫付、共享屏幕、提供验证码/身份证/银行卡；
+- 不被对方催促，表达已经识破并要求对方不要再联系；
+- 不超过120字，只输出回复正文，不要解释，不要像客服模板。"""
+
+
+def human_reply(text: str, result: dict[str, Any]) -> str:
+    """分担模型生成“像真人”的回复，不占用主文本模型。"""
+    if not share_enabled():
+        raise SiliconFlowError("未配置 SILICONFLOW_SHARE_API_KEY")
+    brief = {
+        "scam_type": str((result or {}).get("scam_type") or ""),
+        "summary": str((result or {}).get("summary") or "")[:300],
+    }
+    payload = {
+        "model": config.SHARE_MODEL,
+        "temperature": 0.7,
+        "max_tokens": 260,
+        "messages": [
+            {"role": "system", "content": HUMAN_REPLY_PROMPT},
+            {"role": "user", "content": "可疑聊天：\n" + (text or "")[:6000] + "\n判断：" + json.dumps(brief, ensure_ascii=False)},
+        ],
+    }
+    request = urllib.request.Request(
+        config.SHARE_BASE_URL + "/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={"Authorization": f"Bearer {config.SHARE_API_KEY}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=config.SHARE_TIMEOUT) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        content = data["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
+        return str(content).strip()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise SiliconFlowError(f"建议回复 HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise SiliconFlowError(f"建议回复失败：{exc}") from exc
+
+
 def status() -> dict[str, Any]:
     return {
         "share_enabled": share_enabled(),

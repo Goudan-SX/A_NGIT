@@ -42,6 +42,8 @@ SHARE_OVERALL_PATH = config.DATA_DIR / "share_overall.json"
 _SHARE_OVERALL_LOCK = threading.Lock()
 _SHARE_OVERALL_LAST: dict[str, float] = {}
 _SHARE_OVERALL_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="guardian-share")
+_HUMAN_REPLY_CACHE: dict[str, tuple[float, str]] = {}
+_HUMAN_REPLY_LOCK = threading.Lock()
 
 # 不是有效聊天对象的名字：窗口/软件通用名称，禁止作为对话库 contact_id。
 GENERIC_CONTACT_NAMES = {"", "QQ", "TIM", "微信", "WeChat", "搜索", "发送", "未知用户"}
@@ -189,6 +191,11 @@ class MonitorContactRequest(BaseModel):
     image_base64: str = Field(min_length=16, max_length=12_000_000)
     mime: str = Field(default="image/png", max_length=40)
     fast: bool = False
+
+
+class HumanReplyRequest(BaseModel):
+    text: str = Field(default="", max_length=20000)
+    result: dict[str, Any] = Field(default_factory=dict)
 
 
 class FeedbackRequest(BaseModel):
@@ -1246,6 +1253,36 @@ def api_monitor_latest() -> dict[str, Any]:
 def api_monitor_overall(contact: str = Query(..., min_length=1, max_length=120)) -> dict[str, Any]:
     cache = _read_share_overall()
     return {"ok": True, "item": cache.get(contact)}
+
+
+@app.post("/api/ai/human-reply")
+def api_human_reply(payload: HumanReplyRequest) -> dict[str, Any]:
+    text = (payload.text or "").strip()
+    result = payload.result or {}
+    try:
+        score = int(result.get("risk_score") or 0)
+    except (TypeError, ValueError):
+        score = 0
+    if score < 70 or not text:
+        return {"ok": True, "reply": ""}
+    key = hashlib.sha256((str(score) + "|" + text).encode("utf-8", errors="ignore")).hexdigest()
+    now = time.time()
+    with _HUMAN_REPLY_LOCK:
+        cached = _HUMAN_REPLY_CACHE.get(key)
+        if cached and now - cached[0] < 600:
+            return {"ok": True, "reply": cached[1], "cached": True}
+    try:
+        reply = siliconflow.human_reply(text, result)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "reply": "", "error": str(exc)[:200]}
+    if reply:
+        with _HUMAN_REPLY_LOCK:
+            _HUMAN_REPLY_CACHE[key] = (now, reply)
+            if len(_HUMAN_REPLY_CACHE) > 200:
+                oldest = sorted(_HUMAN_REPLY_CACHE.items(), key=lambda item: item[1][0])[:50]
+                for old_key, _ in oldest:
+                    _HUMAN_REPLY_CACHE.pop(old_key, None)
+    return {"ok": True, "reply": reply}
 
 
 @app.post("/api/analyze/preview")
