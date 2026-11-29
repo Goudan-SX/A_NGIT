@@ -76,3 +76,5 @@ backend/data/users/
 backend/data/api_status.json
 backend/data/*.db-wal
 backend/data/*.db-shm
+backend/data/share_opinions.jsonl
+backend/data/share_overall.json
