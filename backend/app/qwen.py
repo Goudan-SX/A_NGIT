@@ -34,7 +34,7 @@ def status() -> dict[str, Any]:
         "base_url": config.QWEN_BASE_URL,
         "text_model": config.QWEN_TEXT_MODEL,
         "vision_model": config.QWEN_VL_MODEL,
-        "audio_model": config.QWEN_AUDIO_MODEL,
+        "audio_model": config.ASR_MODEL if siliconflow.asr_enabled() else config.QWEN_AUDIO_MODEL,
         "note": "已启用 Qwen 多模态增强" if is_enabled() else "未配置 QWEN_API_KEY，当前使用本地规则引擎",
     }
 

@@ -143,9 +143,7 @@ async def guardian_guard(request, call_next):
     internal = security.is_internal_request(request)
     # 登录/健康检查公开；已有用户会话的数据请求不再强制本地令牌（root 也可直接登录）。
     if path.startswith("/api/") and path not in PUBLIC_API_PATHS and request.method != "OPTIONS" and not user and not internal:
-        header_token = request.headers.get("X-Guardian-Token")
-        if not security.is_valid_request(request, header_token):
-            return JSONResponse(status_code=401, content={"detail": "缺少或无效的本地访问令牌"})
+        # 浏览器游客统一提示登录；桌面托盘使用内部令牌，不走这里。
         return JSONResponse(status_code=401, content={"detail": "请先登录后再使用 Guardian-AI"})
     tenant.set_user(user)
     return await call_next(request)
@@ -1483,9 +1481,10 @@ async def _process_image_upload(file: UploadFile, note: str, save: bool) -> dict
         local = analyzer.analyze_text("\n".join([note, original_name, image_text]).strip())
         local = _apply_ai(local, ai_data, source="image", provider=ai_provider) if ai_data else local
         if ai_provider == "deepseek":
-            local["engine"]["note"] = "Guardian-AI · DeepSeek V4.1 视觉"
+            base = str((runtime_ai.resolve() or {}).get("base_url") or "").lower()
+            local["engine"]["note"] = "Guardian-AI · SiliconFlow 视觉" if "siliconflow" in base else "Guardian-AI · 自定义视觉 API"
         elif ai_provider == "qwen":
-            local["engine"]["note"] = "Guardian-AI · Qwen-VL 视觉"
+            local["engine"]["note"] = "Guardian-AI · SiliconFlow 视觉" if "siliconflow" in str(config.QWEN_BASE_URL).lower() else "Guardian-AI · Qwen-VL 视觉"
         elif image_text:
             local["engine"]["note"] = "Guardian-AI · Windows OCR + 本地规则"
         elif not (deepseek.is_enabled() or qwen.is_enabled()):

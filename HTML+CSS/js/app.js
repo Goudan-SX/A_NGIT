@@ -320,12 +320,14 @@
     var text = input ? String(input.value || '').trim() : '';
     if (score < 70 || !text) {
       hide(panel);
+      panel.hidden = true;
       lastHumanReplyKey = '';
       return;
     }
     var key = String(score) + '|' + text;
     if (key === lastHumanReplyKey) return;
     lastHumanReplyKey = key;
+    panel.hidden = false;
     show(panel);
     textEl.textContent = '正在生成重点提醒…';
     API.postJson('/api/ai/human-reply', { text: text, result: result }).then(function (data) {
