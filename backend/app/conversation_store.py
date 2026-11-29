@@ -179,10 +179,22 @@ def save(*, contact_id: str, contact_name: str, window_title: str, text: str,
     with _connect() as conn:
         _init(conn)
         row = conn.execute(
-            "SELECT text FROM conversations WHERE user_id = ? AND contact_id = ?",
+            "SELECT text, risk_score, risk_level, risk_label, summary, result_json FROM conversations WHERE user_id = ? AND contact_id = ?",
             [user_id, contact_id],
         ).fetchone()
         merged = _merge_texts(str(row["text"] or "") if row else "", text)
+        # 证据保留最高风险：后续低风险消息不能把已发现的 93 分覆盖成 5 分。
+        if row and int(row["risk_score"] or 0) > score:
+            score = int(row["risk_score"] or 0)
+            risk_level = row["risk_level"]
+            risk_label = row["risk_label"]
+            summary = row["summary"]
+            result_json = row["result_json"]
+        else:
+            risk_level = result.get("risk_level")
+            risk_label = result.get("risk_label")
+            summary = str(result.get("summary", ""))[:1000]
+            result_json = json.dumps(result, ensure_ascii=False)
         conn.execute(
             """
             INSERT INTO conversations
@@ -204,10 +216,8 @@ def save(*, contact_id: str, contact_name: str, window_title: str, text: str,
             """,
             [
                 key, user_id, user_key, contact_id, contact_name,
-                window_title, merged, score,
-                result.get("risk_level"), result.get("risk_label"),
-                str(result.get("summary", ""))[:1000],
-                json.dumps(result, ensure_ascii=False),
+                window_title, merged, score, risk_level, risk_label,
+                summary, result_json,
                 now.isoformat(sep=" ", timespec="seconds"),
                 now.isoformat(sep=" ", timespec="seconds"),
                 (now + timedelta(days=TTL_DAYS)).isoformat(sep=" ", timespec="seconds"),
