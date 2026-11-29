@@ -16,6 +16,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -33,7 +34,7 @@ from pydantic import BaseModel, Field
 
 from . import (ai_common, ai_policy, analyzer, case_library, case_matcher, config, content_store, db, deepseek,
                conversation_store, guardian, image_store, maintenance, monitor_state, ocr, qwen, repository,
-               result_cache, runtime_ai, security, siliconflow, tenant, transaction_risk, user_db)
+               result_cache, runtime_ai, security, siliconflow, tenant, transaction_risk, user_db, user_storage)
 from .text_normalize import preprocess_text
 
 STARTED_AT = time.time()
@@ -646,7 +647,66 @@ def api_auth_me(request: Request, response: Response) -> dict[str, Any]:
 
 
 @app.post("/api/auth/logout")
+def _promote_and_cleanup_user(user: dict[str, Any]) -> None:
+    """注销前把高价值反诈数据收进全局案例库，再清理该用户数据。"""
+    uid = int(user.get("user_id") or 0)
+    if not uid or uid == 1001 or str(user.get("role") or "").lower() == "root":
+        return
+    try:
+        for contact in conversation_store.list_contacts():
+            if int(contact.get("risk_score") or 0) < 50:
+                continue
+            item = conversation_store.get(str(contact.get("contact_id") or ""))
+            if not item:
+                continue
+            try:
+                result = json.loads(item.get("result_json") or "{}")
+            except json.JSONDecodeError:
+                result = {}
+            text = str(item.get("text") or "")
+            if text:
+                case_matcher.add_case_from_result(text, result, source="user-promoted")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        conversation_store.clear_user(uid)
+        image_store.clear(uid)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        db.execute("DELETE FROM dbo.analyses WHERE user_id = ?", [uid])
+        db.execute("DELETE FROM dbo.staging_contents WHERE user_id = ?", [uid])
+        db.execute("DELETE FROM dbo.image_cases WHERE user_id = ?", [uid])
+        db.execute("DELETE FROM dbo.logs WHERE user_id = ?", [uid])
+        db.execute("DELETE FROM dbo.user_data WHERE user_id = ?", [uid])
+        db.execute("DELETE FROM dbo.user_sessions WHERE user_id = ?", [uid])
+    except Exception as exc:  # noqa: BLE001
+        _log_safe(level="warning", event="logout_cleanup", message=f"数据库清理失败：{str(exc)[:200]}")
+    try:
+        folder = user_storage.user_dir(uid)
+        time.sleep(0.8)
+        for _ in range(10):
+            if not folder.exists():
+                break
+            try:
+                shutil.rmtree(folder)
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    os.chmod(folder, 0o777)
+                except OSError:
+                    pass
+                _log_safe(level="warning", event="logout_cleanup",
+                          message=f"用户目录删除失败：{str(exc)[:200]}")
+                time.sleep(0.5)
+    except Exception as exc:  # noqa: BLE001
+        _log_safe(level="warning", event="logout_cleanup", message=f"目录清理异常：{str(exc)[:200]}")
+
+
+@app.post("/api/auth/logout")
 def api_auth_logout(request: Request, response: Response) -> dict[str, Any]:
+    user = _current_user(request)
+    if user:
+        _promote_and_cleanup_user(user)
     user_db.revoke_session(request.cookies.get(user_db.COOKIE_NAME))
     runtime_ai.deactivate()
     response.delete_cookie(user_db.COOKIE_NAME, path="/")
@@ -931,17 +991,25 @@ def _enhance_text_with_ai(result: dict[str, Any], text: str, errors: list[str] |
     if not text.strip():
         return result
     if deepseek.is_enabled():
-        try:
-            ai_data = deepseek.analyze_text(text)
-            result = _apply_ai(result, ai_data, source="text", provider="deepseek")
-            base = str((runtime_ai.resolve() or {}).get("base_url") or "").lower()
-            label = "SiliconFlow 文本" if "siliconflow" in base else ("自定义 API" if runtime_ai.has_override() else "DeepSeek")
-            result["engine"]["note"] = f"Guardian-AI · {label} 语义精判"
-            return result
-        except Exception as exc:  # noqa: BLE001
-            if errors is not None:
-                errors.append(f"DeepSeek 文本分析失败：{str(exc)[:160]}")
-            result["engine"]["note"] = f"DeepSeek 调用失败，已尝试降级：{str(exc)[:120]}"
+        cfg = runtime_ai.resolve() or {}
+        base = str(cfg.get("base_url") or "").lower()
+        models: list[str | None] = []
+        if "siliconflow" in base and len(text) <= config.FAST_TEXT_MAX_CHARS:
+            models.append(config.FAST_TEXT_MODEL)
+        models.append(None)
+        last_error = ""
+        for model in models:
+            try:
+                ai_data = deepseek.analyze_text(text, model=model)
+                result = _apply_ai(result, ai_data, source="text", provider="deepseek")
+                label = "SiliconFlow 文本" if "siliconflow" in base else ("自定义 API" if runtime_ai.has_override() else "DeepSeek")
+                result["engine"]["note"] = f"Guardian-AI · {label} 语义精判"
+                return result
+            except Exception as exc:  # noqa: BLE001
+                last_error = str(exc)
+                if errors is not None:
+                    errors.append(f"文本模型 {model or '默认'} 失败：{last_error[:160]}")
+        result["engine"]["note"] = f"文本模型调用失败，已尝试降级：{last_error[:120]}"
     if qwen.is_enabled():
         try:
             ai_data = qwen.analyze_text(text)
@@ -1648,6 +1716,9 @@ def _apply_ai(result: dict[str, Any], ai_data: dict[str, Any], *, source: str,
     """将 AI 结果叠加到本地规则结果上（保留可解释性，取较高风险）。"""
     if not ai_data:
         return result
+    result.setdefault("signals", [])
+    result.setdefault("suggestions", [])
+    result.setdefault("dimensions", [])
     ai_score = 0
     try:
         ai_score = max(0, min(100, int(ai_data.get("risk_score", 0))))

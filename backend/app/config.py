@@ -79,6 +79,8 @@ DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").r
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 DEEPSEEK_VISION_MODEL = os.getenv("DEEPSEEK_VISION_MODEL", "deepseek-flash")
 DEEPSEEK_TIMEOUT = int(os.getenv("DEEPSEEK_TIMEOUT", "90"))
+FAST_TEXT_MODEL = os.getenv("FAST_TEXT_MODEL", "Qwen/Qwen2.5-7B-Instruct").strip()
+FAST_TEXT_MAX_CHARS = int(os.getenv("FAST_TEXT_MAX_CHARS", "2000"))
 
 # --------------------------------------------------------------------------
 # 本地安全与机器身份

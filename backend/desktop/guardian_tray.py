@@ -51,6 +51,7 @@ _last_hash = ""
 _last_alert_at = 0.0
 _last_alert_key = ""
 _last_ocr_at = 0.0
+_SNAPSHOT_CACHE: dict[tuple, dict] = {}
 _last_ai_alert_id = ""
 _last_api_status_ts = 0.0
 GENERIC_CONTACTS = {"微信", "WeChat", "QQ", "TIM", "搜索", "发送", "未知用户"}
@@ -544,6 +545,25 @@ def ocr_chat_snapshot(rect: tuple[int, int, int, int], window_title: str) -> tup
     return contact, messages[-20:]
 
 
+def _strip_digest(rect: tuple[int, int, int, int]) -> str:
+    """只对聊天头部和底部消息带取小图哈希，没变化就不做全量 OCR。"""
+    try:
+        from PIL import ImageGrab
+        left, top, right, bottom = rect
+        width = right - left
+        header = (left + int(width * 0.25), top + 25, right, top + min(120, bottom - top))
+        bottom_box = (left + int(width * 0.25), max(top + 120, bottom - 320), right, max(top + 130, bottom - 80))
+        parts = []
+        for box in (header, bottom_box):
+            img = ImageGrab.grab(bbox=box)
+            if img.width > 420:
+                img = img.resize((420, max(1, int(img.height * 420 / img.width))))
+            parts.append(img.tobytes())
+        return hashlib.sha1(b"|".join(parts)).hexdigest()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def read_chat_snapshot(window_title: str) -> tuple[str, list[str]] | None:
     """只读取当前聊天主区域：过滤左侧会话栏/搜索栏，保留不同消息文本。"""
     try:
@@ -552,10 +572,17 @@ def read_chat_snapshot(window_title: str) -> tuple[str, list[str]] | None:
         if not rect:
             return None
         left, top_y, right, bottom = rect
+        digest = _strip_digest(rect)
+        cache_key = (window_title, rect)
+        cached = _SNAPSHOT_CACHE.get(cache_key)
+        if digest and cached and cached.get("digest") == digest and time.time() - cached.get("at", 0) < 60:
+            return cached.get("snapshot")
         # 统一视觉采集：微信、QQ、TIM 及后续需要适配的聊天软件
         # 都先由 AI 识别聊天范围，再 OCR 联系人区和消息区；UIA 只作兜底。
         visual = ocr_chat_snapshot(rect, window_title)
         if visual:
+            if digest:
+                _SNAPSHOT_CACHE[cache_key] = {"digest": digest, "snapshot": visual, "at": time.time()}
             return visual
         pane_left = left + max(240, int((right - left) * 0.25))
         texts = collect_chat_texts(top, pane_left, top_y + 35, time.monotonic() + 0.5)

@@ -127,10 +127,11 @@ CONTACT_PROMPT = """只读取这张聊天窗口顶部区域中的“对方名称
 只输出对方名称/ID 原文；如果是 ~ 就输出 ~；无法识别则输出空字符串。"""
 
 
-def analyze_text(text: str) -> dict[str, Any]:
+def analyze_text(text: str, model: str | None = None) -> dict[str, Any]:
     payload = {
-        "model": _cfg()["model"],
+        "model": model or _cfg()["model"],
         "temperature": 0.1,
+        "max_tokens": 900,
         "messages": [
             {"role": "system", "content": TEXT_SYSTEM_PROMPT},
             {"role": "user", "content": text[:12000]},

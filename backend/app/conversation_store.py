@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -63,7 +64,7 @@ def _connect() -> sqlite3.Connection:
 def ensure_user_db(user_id: int) -> None:
     """Create the dedicated conversation DB at registration/first login."""
     uid = int(user_id)
-    with _connect_for(uid) as conn:
+    with closing(_connect_for(uid)) as conn:
         _init(conn)
         if uid != 1001 and DB_PATH.exists():
             existing = conn.execute("SELECT COUNT(*) FROM conversations WHERE user_id = ?", (uid,)).fetchone()[0]
@@ -147,7 +148,7 @@ def _now_text() -> str:
 
 def get_full_text(contact_id: str) -> str:
     """返回当前用户某联系人的完整累积文本（供 AI 阅读上下文）。"""
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         _init(conn)
         row = conn.execute(
             "SELECT text FROM conversations WHERE user_id = ? AND contact_id = ?",
@@ -156,10 +157,19 @@ def get_full_text(contact_id: str) -> str:
         return str(row["text"] or "") if row else ""
 
 
+def clear_user(user_id: int) -> int:
+    """注销时清空该用户全部对话记录。"""
+    with closing(_connect_for(int(user_id))) as conn:
+        _init(conn)
+        changed = conn.execute("DELETE FROM conversations WHERE user_id = ?", [int(user_id)]).rowcount
+        conn.commit()
+        return int(changed or 0)
+
+
 def cleanup() -> int:
     """清理所有租户的过期对话，返回删除条数。"""
     now = _now_text()
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         _init(conn)
         changed = conn.execute("DELETE FROM conversations WHERE expires_at < ?", [now]).rowcount
         conn.commit()
@@ -176,7 +186,7 @@ def save(*, contact_id: str, contact_name: str, window_title: str, text: str,
     user_id = tenant.user_id()
     user_key = tenant.user_key()
     key = tenant.make_conversation_key(user_key, contact_id)
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         _init(conn)
         row = conn.execute(
             "SELECT text, risk_score, risk_level, risk_label, summary, result_json FROM conversations WHERE user_id = ? AND contact_id = ?",
@@ -229,7 +239,7 @@ def save(*, contact_id: str, contact_name: str, window_title: str, text: str,
 
 def list_contacts() -> list[dict[str, Any]]:
     cleanup()
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         _init(conn)
         rows = conn.execute(
             """
@@ -246,7 +256,7 @@ def list_contacts() -> list[dict[str, Any]]:
 
 def get(contact_id: str) -> dict[str, Any] | None:
     cleanup()
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         _init(conn)
         row = conn.execute(
             "SELECT * FROM conversations WHERE user_id = ? AND contact_id = ?",
@@ -266,7 +276,7 @@ def get(contact_id: str) -> dict[str, Any] | None:
 
 
 def delete(contact_id: str) -> bool:
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         _init(conn)
         changed = conn.execute(
             "DELETE FROM conversations WHERE user_id = ? AND contact_id = ?",

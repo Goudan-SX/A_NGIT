@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +35,9 @@ CREATE INDEX IF NOT EXISTS ix_image_captures_user ON image_captures(user_id, upd
 
 def ensure_user_db(user_id: int) -> None:
     path = user_storage.db_path(user_id, "images.db")
-    with sqlite3.connect(path, timeout=5) as conn:
+    with closing(sqlite3.connect(path, timeout=10)) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
         conn.executescript(_SCHEMA)
         conn.commit()
 
@@ -53,7 +56,7 @@ def _connect(user_id: int) -> sqlite3.Connection:
 
 
 def list_items(user_id: int) -> list[dict[str, Any]]:
-    with _connect(user_id) as conn:
+    with closing(_connect(user_id)) as conn:
         rows = conn.execute(
             "SELECT * FROM image_captures WHERE user_id = ? ORDER BY updated_at DESC LIMIT 24",
             (int(user_id),),
@@ -76,7 +79,7 @@ def save_item(user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
     item_id = str(payload.get("id") or "").strip() or ("cap-" + uuid.uuid4().hex[:16])
     now = datetime.now().isoformat(sep=" ", timespec="seconds")
     components = payload.get("components") or []
-    with _connect(user_id) as conn:
+    with closing(_connect(user_id)) as conn:
         conn.execute(
             """
             INSERT INTO image_captures
@@ -106,7 +109,7 @@ def save_item(user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def delete_item(user_id: int, item_id: str) -> bool:
-    with _connect(user_id) as conn:
+    with closing(_connect(user_id)) as conn:
         changed = conn.execute(
             "DELETE FROM image_captures WHERE user_id = ? AND id = ?",
             (int(user_id), str(item_id)),
@@ -116,7 +119,7 @@ def delete_item(user_id: int, item_id: str) -> bool:
 
 
 def clear(user_id: int) -> int:
-    with _connect(user_id) as conn:
+    with closing(_connect(user_id)) as conn:
         changed = conn.execute("DELETE FROM image_captures WHERE user_id = ?", (int(user_id),)).rowcount
         conn.commit()
         return int(changed or 0)
