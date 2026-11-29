@@ -2250,7 +2250,7 @@
       state.saved = false;
       state.monitorAt = 0;
       renderAnalysis(item.result || {});
-      setEngine('对话记录', '按对方 ID 隔离的临时记录');
+      setEngine('对话记录', '按对方 ID 独立存储');
       setGuard('记录已载入', true);
     }).catch(function (error) {
       toast('对话记录载入失败：' + error.message, 'error');
