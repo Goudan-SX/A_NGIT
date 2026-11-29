@@ -1188,9 +1188,42 @@ def api_monitor_publish(payload: MonitorPublishRequest) -> dict[str, Any]:
     return {"ok": True, "item": item}
 
 
+def _remember_monitor_evidence(item: dict[str, Any] | None) -> None:
+    """Web 端看到 ≥70 的托盘结果时，写入当前登录用户的对话库作为证据。"""
+    if not item:
+        return
+    result = item.get("result") or {}
+    try:
+        score = int(result.get("risk_score") or 0)
+    except (TypeError, ValueError):
+        score = 0
+    if score < 70:
+        return
+    contact = str(item.get("window") or "").strip()
+    if not contact or contact in GENERIC_CONTACT_NAMES:
+        contact = "当前对话"
+    text = str(item.get("text") or "").strip()
+    if not text:
+        text = str(result.get("summary") or "").strip()
+    if not text:
+        return
+    try:
+        conversation_store.save(
+            contact_id=contact,
+            contact_name=contact,
+            window_title=contact,
+            text=text,
+            result=result,
+        )
+    except Exception:  # noqa: BLE001 - 证据写入失败不能影响监测接口
+        pass
+
+
 @app.get("/api/monitor/latest")
 def api_monitor_latest() -> dict[str, Any]:
-    return {"ok": True, "item": monitor_state.latest()}
+    item = monitor_state.latest()
+    _remember_monitor_evidence(item)
+    return {"ok": True, "item": item}
 
 
 @app.get("/api/monitor/overall")
@@ -1218,6 +1251,17 @@ def analyze_text_endpoint(payload: TextAnalyzeRequest, background: BackgroundTas
     result, match = _analyze_text_with_case(payload.text, skip_ai=False)
     result = analyzer.build_hit_contract(result, payload.text)
     result["created_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    if int(result.get("risk_score") or 0) >= 70 and payload.text.strip():
+        try:
+            conversation_store.save(
+                contact_id="网页手动检测",
+                contact_name="网页手动检测",
+                window_title="网页手动检测",
+                text=payload.text,
+                result=result,
+            )
+        except Exception:  # noqa: BLE001
+            pass
     if siliconflow.share_enabled() and len(payload.text.strip()) >= 20 and (result.get("engine") or {}).get("provider") != "share":
         background.add_task(_share_second_opinion, payload.text, result)
     analysis_id = None

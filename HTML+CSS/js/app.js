@@ -444,6 +444,7 @@
     updateScienceByScore(lastRiskScore, result.risk_label || '', result.scam_type || '');
     setEngine('本地托盘', '来自桌面托盘的前台窗口监测');
     setGuard('托盘监测中', true);
+    if (score >= 70) loadContacts();
   }
 
   function pollMonitor() {
