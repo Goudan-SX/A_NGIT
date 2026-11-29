@@ -18,6 +18,7 @@ from .text_normalize import compact_text
 ROOT = Path(__file__).resolve().parent.parent.parent
 KEYWORDS_JSON = ROOT / "backend" / "data" / "guardian_keywords.json"
 CASES_JSON = ROOT / "backend" / "data" / "guardian_cases.json"
+STATS_JSON = ROOT / "backend" / "data" / "fraud_stats.json"
 
 LEVELS = {
     "low": ("低风险", "暂未发现明显风险，保持警惕"),
@@ -61,6 +62,13 @@ def ensure_data() -> None:
                      item.get("age_group"), item.get("category"), item.get("subtype"),
                      item.get("scam_type"), item.get("channel"), item.get("method"),
                      item.get("keywords"), item.get("loss"), item.get("source"), item.get("tips")],
+                )
+    if STATS_JSON.exists():
+        for item in json.loads(STATS_JSON.read_text(encoding="utf-8")):
+            if not db.query_one("SELECT id FROM dbo.knowledge WHERE title = ?", [item["title"]]):
+                db.execute(
+                    "INSERT INTO dbo.knowledge (category, title, content, tags, sort_order) VALUES (?, ?, ?, ?, ?)",
+                    [item.get("category"), item["title"], item["content"], item.get("tags"), 0],
                 )
 
 

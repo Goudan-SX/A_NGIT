@@ -1,6 +1,6 @@
 """真实案例库：从 CSV 导入青少年被骗案例，提供科普、反诈小知识、问答与分省案例。
 
-数据来源：backend/data/case_library.csv（411 条真实案例，含省份/类型/案情/来源）。
+数据来源：backend/data/case_library.csv（595 条真实案例，含省份/类型/案情/来源）。
 所有接口纯内存计算，不依赖外部数据库，启动时一次性加载并缓存。
 """
 from __future__ import annotations

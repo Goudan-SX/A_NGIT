@@ -18,6 +18,7 @@ SKIP_SUFFIXES = {".pyc", ".log", ".pid", ".bak"}
 DATA_ALLOW = {
     "backend/data/case_library.csv",
     "backend/data/guardian_cases.json",
+    "backend/data/fraud_stats.json",
     "backend/data/guardian_keywords.json",
     "backend/data/uploads/.gitkeep",
     "backend/data/thumbnails/.gitkeep",
