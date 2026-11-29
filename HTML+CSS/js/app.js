@@ -321,40 +321,20 @@
     if (key === lastHumanReplyKey) return;
     lastHumanReplyKey = key;
     show(panel);
-    textEl.textContent = '正在生成更像真人的回复…';
+    textEl.textContent = '正在生成重点提醒…';
     API.postJson('/api/ai/human-reply', { text: text, result: result }).then(function (data) {
       if (key !== lastHumanReplyKey) return;
       var reply = data && data.reply ? String(data.reply).trim() : '';
       if (reply) {
         textEl.textContent = reply;
       } else {
-        textEl.textContent = '暂时无法生成回复。建议直接拒绝对方，不转账、不提供验证码。';
+        textEl.textContent = '暂时无法生成提醒。请注意：不转账、不提供验证码、不共享屏幕。';
       }
     }).catch(function () {
       if (key !== lastHumanReplyKey) return;
-      textEl.textContent = '暂时无法生成回复。建议直接拒绝对方，不转账、不提供验证码。';
+      textEl.textContent = '暂时无法生成提醒。请注意：不转账、不提供验证码、不共享屏幕。';
     });
   }
-
-  (function bindHumanReplyCopy() {
-    var btn = $('human-reply-copy');
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      var text = ($('human-reply-text') || {}).textContent || '';
-      if (!text) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { toast('已复制建议回复', 'success'); });
-      } else {
-        var area = document.createElement('textarea');
-        area.value = text;
-        document.body.appendChild(area);
-        area.select();
-        try { document.execCommand('copy'); toast('已复制建议回复', 'success'); } catch (error) {}
-        document.body.removeChild(area);
-      }
-    });
-  })();
-
 
   function contractHits(result) {
     if (result && Array.isArray(result.hits)) return result.hits;

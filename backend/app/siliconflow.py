@@ -69,10 +69,11 @@ def share_analyze_text(text: str) -> dict[str, Any]:
     return _share_chat(text)
 
 
-HUMAN_REPLY_PROMPT = """你是一个普通用户，刚收到一段可疑聊天。请用自然、口语化的中文写一段可以直接回复对方的话：
-- 明确拒绝转账、垫付、共享屏幕、提供验证码/身份证/银行卡；
-- 不被对方催促，表达已经识破并要求对方不要再联系；
-- 不超过120字，只输出回复正文，不要解释，不要像客服模板。"""
+HUMAN_REPLY_PROMPT = """你是反诈提醒助手。请用自然、像真人朋友一样的中文，针对这段聊天里的具体诈骗话术提醒当前用户：
+- 点明这是哪类诈骗、对方正在诱导什么；
+- 明确告诉用户不要转账、不要垫付、不要共享屏幕、不要给验证码/身份证/银行卡；
+- 不要写给骗子的话，不要客服模板，不要长篇说教；
+- 不超过120字，只输出提醒正文。"""
 
 
 def human_reply(text: str, result: dict[str, Any]) -> str:
@@ -89,7 +90,7 @@ def human_reply(text: str, result: dict[str, Any]) -> str:
         "max_tokens": 260,
         "messages": [
             {"role": "system", "content": HUMAN_REPLY_PROMPT},
-            {"role": "user", "content": "可疑聊天：\n" + (text or "")[:6000] + "\n判断：" + json.dumps(brief, ensure_ascii=False)},
+            {"role": "user", "content": "请提醒当前用户，不要回复对方。\n可疑聊天：\n" + (text or "")[:6000] + "\n判断：" + json.dumps(brief, ensure_ascii=False)},
         ],
     }
     request = urllib.request.Request(
