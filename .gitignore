@@ -74,3 +74,5 @@ backend/data/.internal_api_token
 backend/data/users/
 # 托盘 API 状态
 backend/data/api_status.json
+backend/data/*.db-wal
+backend/data/*.db-shm
