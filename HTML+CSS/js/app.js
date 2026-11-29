@@ -2096,7 +2096,9 @@
   function loadQuiz() {
     API.get('/api/case-library/quiz?count=5').then(function (data) {
       quizQuestions = (data.items || []).map(function (q) {
-        return { q: q.question, options: q.options, answer: q.answer, explain: q.explanation };
+        var options = q.options || [];
+        var answerIndex = typeof q.answer === 'number' ? q.answer : options.indexOf(q.answer);
+        return { q: q.question, options: options, answer: answerIndex, explain: q.explanation };
       });
       if (!quizQuestions.length) quizQuestions = _FALLBACK_QUESTIONS;
       quizAnswers = new Array(quizQuestions.length).fill(null);
