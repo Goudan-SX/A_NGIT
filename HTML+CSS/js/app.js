@@ -1709,60 +1709,39 @@
 
   var knowledgeItems = FALLBACK_KNOWLEDGE;
 
+  function renderKnowledgeDetail(card) {
+    if (!card) return;
+    setText($('knowledge-detail-category'), card.category || '反诈科普');
+    setText($('knowledge-detail-title'), card.title || '安全知识');
+    setText($('knowledge-detail-content'), card.content || '暂无内容');
+    setText($('knowledge-detail-tags'), card.tags ? '关键词：' + card.tags : '');
+  }
+
   function renderKnowledge(items) {
-    var grid = $('knowledge-grid');
-    if (!grid) return;
-    grid.innerHTML = '';
+    var select = $('knowledge-select');
+    if (!select) return;
+    select.innerHTML = '';
+    if (!items || !items.length) {
+      var empty = document.createElement('option');
+      empty.textContent = '暂无知识内容';
+      select.appendChild(empty);
+      renderKnowledgeDetail(null);
+      return;
+    }
     items.forEach(function (card, index) {
-      var article = document.createElement('article');
-      article.className = 'know-card';
-      article.tabIndex = 0;
-      article.setAttribute('role', 'button');
-
-      var number = document.createElement('span');
-      number.className = 'know-card__index';
-      number.textContent = String(index + 1).padStart(2, '0');
-
-      var title = document.createElement('h3');
-      title.className = 'know-card__title';
-      title.textContent = card.title;
-
-      var group = document.createElement('p');
-      group.className = 'know-card__group';
-      group.textContent = card.category;
-
-      var text = document.createElement('p');
-      text.className = 'know-card__text';
-      text.textContent = card.content;
-
-      var tip = document.createElement('p');
-      tip.className = 'know-card__tip';
-      var strong = document.createElement('strong');
-      strong.textContent = '关键词：';
-      tip.appendChild(strong);
-      tip.appendChild(document.createTextNode(card.tags || ''));
-
-      article.appendChild(number);
-      article.appendChild(title);
-      article.appendChild(group);
-      article.appendChild(text);
-      article.appendChild(tip);
-
-      function openDetail() {
-        setText($('knowledge-modal-category'), card.category);
-        setText($('knowledge-modal-title'), card.title);
-        setText($('knowledge-modal-content'), card.content + (card.tags ? '\n\n关键词：' + card.tags : ''));
-        openModal('knowledge-modal');
-      }
-      article.addEventListener('click', openDetail);
-      article.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          openDetail();
-        }
-      });
-      grid.appendChild(article);
+      var option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = '[' + (card.category || '反诈科普') + '] ' + card.title;
+      select.appendChild(option);
     });
+    select.onchange = function () {
+      var index = Number(select.value || 0);
+      renderKnowledgeDetail(items[index] || items[0]);
+    };
+    var defaultIndex = items.findIndex(function (card) { return card.category !== '数据统计'; });
+    if (defaultIndex < 0) defaultIndex = 0;
+    select.value = String(defaultIndex);
+    renderKnowledgeDetail(items[defaultIndex]);
   }
 
   function loadProvinceCases(province) {

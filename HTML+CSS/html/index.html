@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Guardian-AI：面向青年与市民的 AI 诈骗识别助手，支持文本、图片、语音多模态风险研判、每日案例、反诈问答与知识宣传。" />
   <title>Guardian-AI · AI 诈骗识别与个人信息保护助手</title>
-  <link rel="stylesheet" href="../css/style.css?v=1.7.5" />
+  <link rel="stylesheet" href="../css/style.css?v=1.7.7" />
   <link rel="icon" type="image/png" href="../assets/guardian-icon.png" />
 </head>
 
@@ -424,7 +424,19 @@
         </p>
       </div>
 
-      <div class="knowledge-grid" id="knowledge-grid"></div>
+      <div class="knowledge-picker panel">
+        <label class="knowledge-picker__label" for="knowledge-select">选择知识主题</label>
+        <select class="form-select" id="knowledge-select" aria-label="选择知识主题"></select>
+      </div>
+
+      <section class="panel knowledge-detail" id="knowledge-detail" aria-live="polite">
+        <div class="knowledge-detail__head">
+          <p class="panel__eyebrow" id="knowledge-detail-category">反诈科普</p>
+          <h3 class="knowledge-detail__title" id="knowledge-detail-title">选择主题查看内容</h3>
+        </div>
+        <div class="knowledge-detail__body" id="knowledge-detail-content"></div>
+        <p class="knowledge-detail__tags" id="knowledge-detail-tags"></p>
+      </section>
 
       <section class="panel province-panel" aria-labelledby="province-cases-title">
         <div class="province-panel__head">
@@ -723,8 +735,8 @@
 
   <div class="toast is-hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="../js/api.js?v=1.7.5"></script>
-  <script src="../js/app.js?v=1.7.5"></script>
-  <script src="../js/user.js?v=1.7.5"></script>
+  <script src="../js/api.js?v=1.7.7"></script>
+  <script src="../js/app.js?v=1.7.7"></script>
+  <script src="../js/user.js?v=1.7.7"></script>
 </body>
 </html>
