@@ -28,6 +28,7 @@ CLIENT_ICON = OUT_DIR / "client" / "guardian.ico"
 CLIENT_README = ROOT / "README_客户端安装说明.md"
 SERVER_EXCLUDE = {
     "Client-Setup.bat",
+    "测试问题记录_20261129.md",
     "scripts/client_setup.ps1",
     "scripts/client_setup.cs",
     "README_客户端安装说明.md",

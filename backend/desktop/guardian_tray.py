@@ -50,6 +50,9 @@ ALERT_COOLDOWN = 600
 _last_hash = ""
 _last_alert_at = 0.0
 _last_alert_key = ""
+_last_alert_contact = ""
+_last_alert_score = -1
+_last_alert_shown_at = 0.0
 _last_ocr_at = 0.0
 _SNAPSHOT_CACHE: dict[tuple, dict] = {}
 _last_ai_alert_id = ""
@@ -755,6 +758,18 @@ def _alert_summary(score: int, result: dict) -> str:
     return re.sub(r"综合风险\s*\d+%", f"综合风险 {score}%", text)
 
 
+def _should_show_alert(contact: str, score: int) -> bool:
+    """同一联系人 20 秒内不重复弹更低/相同分数，避免本地/AI 结果抖动导致红白闪烁。"""
+    global _last_alert_contact, _last_alert_score, _last_alert_shown_at
+    now = time.time()
+    if contact == _last_alert_contact and now - _last_alert_shown_at < 20 and score <= _last_alert_score:
+        return False
+    _last_alert_contact = contact
+    _last_alert_score = score
+    _last_alert_shown_at = now
+    return True
+
+
 def check_ai_alert() -> None:
     """后台 AI 初审完成后，托盘主动拉取并优先弹本机告警。"""
     global _last_ai_alert_id
@@ -772,8 +787,11 @@ def check_ai_alert() -> None:
         score = int(result.get("risk_score", 0))
         if score < 70 or item.get("id") == _last_ai_alert_id:
             return
-        _last_ai_alert_id = str(item.get("id") or "")
         window = str(item.get("window") or "当前对话")
+        if not _should_show_alert(window, score):
+            _last_ai_alert_id = str(item.get("id") or "")
+            return
+        _last_ai_alert_id = str(item.get("id") or "")
         alert_overlay.alert(score, _alert_summary(score, result), window)
         record_alert(window, result)
         notify(window, result)
@@ -830,7 +848,7 @@ def tick() -> None:
         result=result,
     )
     score = int(result.get("risk_score", 0))
-    if score >= 70:
+    if score >= 70 and _should_show_alert(contact, score):
         alert_overlay.alert(score, _alert_summary(score, result), contact)
         key = digest[:16]
         if key != _last_alert_key or time.time() - _last_alert_at > ALERT_COOLDOWN:
