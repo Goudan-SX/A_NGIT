@@ -493,6 +493,18 @@ def purge_expired_sessions() -> int:
     return int(changed or 0)
 
 
+def delete_account(user_id: int) -> bool:
+    """测试用户清理：软删除账号并撤销全部会话；root 不可删除。"""
+    uid = int(user_id)
+    if uid == 1001:
+        return False
+    with transaction() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE dbo.user_sessions SET isdeleted = 1, expires_at = SYSDATETIME() WHERE user_id = ?", [uid])
+        changed = cur.execute("UPDATE dbo.users SET isdeleted = 1, updated_at = SYSDATETIME() WHERE user_id = ? AND isdeleted = 0", [uid]).rowcount
+    return bool(changed)
+
+
 def list_users() -> list[dict[str, Any]]:
     """仅 root 管理员可调用：查看全部用户（含已软删除）。"""
     rows = query_all(
