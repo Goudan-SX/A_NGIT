@@ -121,7 +121,7 @@ ASR_ENABLED = bool(ASR_API_KEY)
 # 额外处理模型（GLM-Z1，文本推理/链条挖掘/证据复核，不用于实时视觉）
 AUX_API_KEY = os.getenv("SILICONFLOW_AUX_API_KEY", "").strip()
 AUX_BASE_URL = os.getenv("SILICONFLOW_AUX_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
-AUX_MODEL = os.getenv("SILICONFLOW_AUX_MODEL", "THUDM/GLM-Z1-9B-0414")
+AUX_MODEL = os.getenv("SILICONFLOW_AUX_MODEL", "Qwen/Qwen3-8B")
 AUX_TIMEOUT = int(os.getenv("SILICONFLOW_AUX_TIMEOUT", "90"))
 AUX_ENABLED = bool(AUX_API_KEY)
 
