@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
-from . import (ai_common, ai_policy, analyzer, case_library, case_matcher, config, content_store, db, deepseek,
+from . import (ai_common, ai_policy, analyzer, auxiliary, case_library, case_matcher, config, content_store, db, deepseek,
                conversation_store, guardian, image_store, maintenance, monitor_state, ocr, qwen, repository,
                result_cache, runtime_ai, security, siliconflow, tenant, transaction_risk, user_db, user_storage)
 from .text_normalize import preprocess_text
@@ -464,6 +464,7 @@ def api_config() -> dict[str, Any]:
             "text": {"enabled": deepseek.is_enabled(), "model": (runtime_ai.resolve() or {}).get("model") or config.DEEPSEEK_MODEL},
             "vision": {"enabled": qwen.is_enabled(), "model": config.QWEN_VL_MODEL},
             "share": {"enabled": siliconflow.share_enabled(), "model": config.SHARE_MODEL},
+            "aux": auxiliary.status(),
             "asr": siliconflow.status(),
             "postprocess": {"enabled": siliconflow.postprocess_enabled(), "model": config.POSTPROCESS_MODEL},
         },
@@ -1319,6 +1320,41 @@ def api_monitor_latest() -> dict[str, Any]:
 def api_monitor_overall(contact: str = Query(..., min_length=1, max_length=120)) -> dict[str, Any]:
     cache = _read_share_overall()
     return {"ok": True, "item": cache.get(contact)}
+
+
+@app.post("/api/ai/evidence-review")
+def api_ai_evidence_review(payload: HumanReplyRequest) -> dict[str, Any]:
+    if not auxiliary.is_enabled():
+        return {"ok": False, "error": "额外处理模型未配置"}
+    try:
+        return {"ok": True, "item": auxiliary.review_evidence(payload.text, payload.result)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:200]}
+
+
+@app.post("/api/ai/ocr-clean")
+def api_ai_ocr_clean(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if not auxiliary.is_enabled():
+        return {"ok": False, "error": "额外处理模型未配置"}
+    lines = payload.get("lines") or []
+    if not isinstance(lines, list):
+        raise HTTPException(status_code=400, detail="lines 必须是数组")
+    try:
+        return {"ok": True, "item": auxiliary.clean_ocr_lines([str(x) for x in lines[:80]])}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:200]}
+
+
+@app.post("/api/ai/layout-reason")
+def api_ai_layout_reason(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if not auxiliary.is_enabled():
+        return {"ok": False, "error": "额外处理模型未配置"}
+    try:
+        return {"ok": True, "item": auxiliary.infer_layout_from_ocr(
+            payload.get("lines") or [], int(payload.get("width") or 0), int(payload.get("height") or 0)
+        )}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:200]}
 
 
 @app.post("/api/ai/human-reply")

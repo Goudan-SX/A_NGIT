@@ -118,6 +118,13 @@ POSTPROCESS_MODEL = os.getenv("SILICONFLOW_POST_MODEL", "THUDM/GLM-Z1-9B-0414")
 POSTPROCESS_TIMEOUT = int(os.getenv("SILICONFLOW_POST_TIMEOUT", "60"))
 ASR_ENABLED = bool(ASR_API_KEY)
 
+# 额外处理模型（GLM-Z1，文本推理/链条挖掘/证据复核，不用于实时视觉）
+AUX_API_KEY = os.getenv("SILICONFLOW_AUX_API_KEY", "").strip()
+AUX_BASE_URL = os.getenv("SILICONFLOW_AUX_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
+AUX_MODEL = os.getenv("SILICONFLOW_AUX_MODEL", "THUDM/GLM-Z1-9B-0414")
+AUX_TIMEOUT = int(os.getenv("SILICONFLOW_AUX_TIMEOUT", "90"))
+AUX_ENABLED = bool(AUX_API_KEY)
+
 # 分担模型（后台/低优先级任务，独立 Key）
 SHARE_API_KEY = os.getenv("SILICONFLOW_SHARE_API_KEY", "").strip()
 SHARE_BASE_URL = os.getenv("SILICONFLOW_SHARE_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
