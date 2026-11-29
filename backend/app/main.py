@@ -1111,6 +1111,7 @@ def _refine_monitor(payload: MonitorAnalyzeRequest) -> None:
         # 3. AI 基于完整累积上下文复审（force_ai=True 强制精判）
         result, match = _analyze_text_with_case(full_text, skip_ai=False, force_ai=True)
         result = analyzer.build_hit_contract(result, full_text)
+        _normalize_result_summary(result)
         result["created_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         result["match"] = match
         _maybe_share_overall(contact, full_text)
@@ -1188,6 +1189,19 @@ def api_monitor_publish(payload: MonitorPublishRequest) -> dict[str, Any]:
     return {"ok": True, "item": item}
 
 
+def _normalize_result_summary(result: dict[str, Any]) -> dict[str, Any]:
+    try:
+        score = int(result.get("risk_score") or 0)
+    except (TypeError, ValueError):
+        score = 0
+    summary = str(result.get("summary") or "")
+    if summary and score:
+        summary = re.sub(r"综合风险\s*\d+%", f"综合风险 {score}%", summary)
+        summary = re.sub(r"风险\s*\d+%", f"风险 {score}%", summary)
+        result["summary"] = summary
+    return result
+
+
 def _remember_monitor_evidence(item: dict[str, Any] | None) -> None:
     """Web 端看到 ≥70 的托盘结果时，写入当前登录用户的对话库作为证据。"""
     if not item:
@@ -1222,6 +1236,8 @@ def _remember_monitor_evidence(item: dict[str, Any] | None) -> None:
 @app.get("/api/monitor/latest")
 def api_monitor_latest() -> dict[str, Any]:
     item = monitor_state.latest()
+    if item and isinstance(item.get("result"), dict):
+        _normalize_result_summary(item["result"])
     _remember_monitor_evidence(item)
     return {"ok": True, "item": item}
 
@@ -1250,6 +1266,7 @@ def analyze_text_endpoint(payload: TextAnalyzeRequest, background: BackgroundTas
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     result, match = _analyze_text_with_case(payload.text, skip_ai=False)
     result = analyzer.build_hit_contract(result, payload.text)
+    _normalize_result_summary(result)
     result["created_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     if int(result.get("risk_score") or 0) >= 70 and payload.text.strip():
         try:
