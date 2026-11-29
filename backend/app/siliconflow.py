@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 import urllib.error
 import urllib.request
@@ -69,28 +70,31 @@ def share_analyze_text(text: str) -> dict[str, Any]:
     return _share_chat(text)
 
 
-HUMAN_REPLY_PROMPT = """你是反诈提醒助手。请用自然、像真人朋友一样的中文，针对这段聊天里的具体诈骗话术提醒当前用户：
-- 点明这是哪类诈骗、对方正在诱导什么；
-- 明确告诉用户不要转账、不要垫付、不要共享屏幕、不要给验证码/身份证/银行卡；
-- 不要写给骗子的话，不要客服模板，不要长篇说教；
-- 不超过120字，只输出提醒正文。"""
+HUMAN_REPLY_PROMPT = """你是反诈提醒助手。请用自然、像真人朋友一样的中文提醒当前用户，不要写给骗子的话。
+必须根据风险分档：
+- 70-89 分：开头写“{score}%，已经有些高了，对方可能是「{scam_type}」的诈骗，小心！！！”再用一句话点出对方在诱导什么。
+- 90 分及以上：开头写“？！请立刻结束对话，并举报，对方极可能是诈骗分子，请立刻举报”，再补一句不要转账/给验证码。
+不要客服模板，不超过120字，只输出提醒正文。"""
 
 
 def human_reply(text: str, result: dict[str, Any]) -> str:
     """分担模型生成“像真人”的回复，不占用主文本模型。"""
     if not share_enabled():
         raise SiliconFlowError("未配置 SILICONFLOW_SHARE_API_KEY")
+    risk_score = int((result or {}).get("risk_score") or 0)
+    scam_type = str((result or {}).get("scam_type") or "可疑")
     brief = {
-        "scam_type": str((result or {}).get("scam_type") or ""),
+        "scam_type": scam_type,
         "summary": str((result or {}).get("summary") or "")[:300],
     }
+    system_prompt = HUMAN_REPLY_PROMPT.replace("{score}", str(risk_score)).replace("{scam_type}", scam_type)
     payload = {
         "model": config.SHARE_MODEL,
         "temperature": 0.7,
         "max_tokens": 260,
         "messages": [
-            {"role": "system", "content": HUMAN_REPLY_PROMPT},
-            {"role": "user", "content": "请提醒当前用户，不要回复对方。\n可疑聊天：\n" + (text or "")[:6000] + "\n判断：" + json.dumps(brief, ensure_ascii=False)},
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": "请提醒当前用户，不要回复对方。\n风险分：" + str(result.get("risk_score", 0)) + "\n可疑聊天：\n" + (text or "")[:6000] + "\n判断：" + json.dumps(brief, ensure_ascii=False)},
         ],
     }
     request = urllib.request.Request(
@@ -105,7 +109,15 @@ def human_reply(text: str, result: dict[str, Any]) -> str:
         content = data["choices"][0]["message"]["content"]
         if isinstance(content, list):
             content = "".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
-        return str(content).strip()
+        content = str(content).strip()
+        if risk_score >= 90:
+            content = re.sub(r"^\s*\d+%，已经有些高了.*?小心！！！\s*", "", content, flags=re.S)
+            if "立刻举报" not in content and "结束对话" not in content:
+                content = "？！请立刻结束对话，并举报，对方极可能是诈骗分子，请立刻举报。" + content
+        elif risk_score >= 70:
+            if "已经有些高了" not in content and "小心" not in content:
+                content = f"{risk_score}%，已经有些高了，对方可能是「{scam_type}」的诈骗，小心！！！" + content
+        return content[:220].strip()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:300]
         raise SiliconFlowError(f"建议回复 HTTP {exc.code}: {detail}") from exc

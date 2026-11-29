@@ -305,6 +305,12 @@
 
   var lastHumanReplyKey = '';
 
+  function humanReplyFallback(score, result) {
+    var scamType = (result && result.scam_type) || '可疑';
+    if (score >= 90) return '？！请立刻结束对话，并举报，对方极可能是诈骗分子，请立刻举报。不要转账、不要提供验证码、不要共享屏幕。';
+    return score + '%，已经有些高了，对方可能是「' + scamType + '」的诈骗，小心！！！不要转账、不要提供验证码、不要共享屏幕。';
+  }
+
   function requestHumanReply(result) {
     var panel = $('human-reply');
     var textEl = $('human-reply-text');
@@ -328,11 +334,11 @@
       if (reply) {
         textEl.textContent = reply;
       } else {
-        textEl.textContent = '暂时无法生成提醒。请注意：不转账、不提供验证码、不共享屏幕。';
+        textEl.textContent = humanReplyFallback(score, result);
       }
     }).catch(function () {
       if (key !== lastHumanReplyKey) return;
-      textEl.textContent = '暂时无法生成提醒。请注意：不转账、不提供验证码、不共享屏幕。';
+      textEl.textContent = humanReplyFallback(score, result);
     });
   }
 
