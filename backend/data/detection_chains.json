@@ -1,0 +1,184 @@
+[
+  {
+    "id": "game_skin_login",
+    "name": "免费皮肤诱导登录家长账号",
+    "all_of": [
+      "免费|领取|送.*皮肤",
+      "登录|扫码|加.*微信|账号",
+      "验证|实名|活跃|家长"
+    ],
+    "score_floor": 85,
+    "scam_type": "免费赠送游戏皮肤诈骗",
+    "dim": "channel",
+    "evidence_hint": "免费皮肤+登录陌生账号+验证/家长手机"
+  },
+  {
+    "id": "game_account_fake_platform",
+    "name": "高价收号/假平台解冻费",
+    "all_of": [
+      "收号|卖号|账号交易",
+      "平台|链接|扫码",
+      "解冻|保证金|认证金|手续费"
+    ],
+    "score_floor": 88,
+    "scam_type": "游戏账号交易诈骗",
+    "dim": "financial",
+    "evidence_hint": "高价收号+站外平台+解冻/保证金"
+  },
+  {
+    "id": "otp_relay",
+    "name": "实名核验/短信验证码转发",
+    "all_of": [
+      "实名|二次核验|预留手机号",
+      "短信|验证码|消息",
+      "发我|给我|转发|核验"
+    ],
+    "score_floor": 85,
+    "scam_type": "信息窃取",
+    "dim": "info",
+    "evidence_hint": "实名核验+预留手机号+索要短信"
+  },
+  {
+    "id": "account_filing",
+    "name": "账户备案/先转一笔/返还",
+    "all_of": [
+      "账户备案|备案资金|入账前",
+      "先转|转一笔|垫付|返还",
+      "验证码|入账|账户|任务"
+    ],
+    "score_floor": 90,
+    "scam_type": "跑分洗钱/账户出借",
+    "dim": "financial",
+    "evidence_hint": "账户备案+先转资金+返还/验证码"
+  },
+  {
+    "id": "mule_transfer",
+    "name": "代收过账/别告诉别人",
+    "all_of": [
+      "帮我收|代收|过账|走账|转给我",
+      "别告诉|不要告诉|保密|不要问",
+      "银行卡|收款码|账户|转账"
+    ],
+    "score_floor": 92,
+    "scam_type": "跑分洗钱/账户出借",
+    "dim": "financial",
+    "evidence_hint": "代收+过账+隔离话术"
+  },
+  {
+    "id": "refund_screen",
+    "name": "退款理赔/共享屏幕/验证码",
+    "all_of": [
+      "退款|理赔|订单异常|会员扣费",
+      "共享屏幕|会议|远程|下载.*APP",
+      "验证码|银行卡|密码"
+    ],
+    "score_floor": 88,
+    "scam_type": "冒充客服退款",
+    "dim": "channel",
+    "evidence_hint": "退款+共享屏幕+验证码"
+  },
+  {
+    "id": "fake_police",
+    "name": "冒充公检法/安全账户",
+    "all_of": [
+      "公安|警察|检察院|法院|涉案|通缉",
+      "安全账户|资金核查|配合调查|洗清嫌疑",
+      "不要告诉|保密|转账|验证码"
+    ],
+    "score_floor": 90,
+    "scam_type": "冒充公检法",
+    "dim": "identity",
+    "evidence_hint": "冒充公检法+安全账户+隔离"
+  },
+  {
+    "id": "brush_order",
+    "name": "刷单垫付/连单返利",
+    "all_of": [
+      "刷单|点赞|关注|做任务|兼职",
+      "垫付|先付|充值|本金",
+      "返利|佣金|返现|连单"
+    ],
+    "score_floor": 85,
+    "scam_type": "刷单返利",
+    "dim": "financial",
+    "evidence_hint": "刷单+垫付+返利"
+  },
+  {
+    "id": "loan_fee",
+    "name": "贷款验资/解冻费",
+    "all_of": [
+      "贷款|额度|征信|下款",
+      "保证金|解冻费|验资|刷流水|手续费",
+      "转账|先交|支付"
+    ],
+    "score_floor": 85,
+    "scam_type": "网络贷款",
+    "dim": "financial",
+    "evidence_hint": "贷款+先交费/刷流水"
+  },
+  {
+    "id": "investment",
+    "name": "内幕消息/稳赚投资",
+    "all_of": [
+      "投资|理财|股票|虚拟币|博彩",
+      "稳赚|内幕|高收益|包赔|大师",
+      "充值|转账|平台|入金"
+    ],
+    "score_floor": 82,
+    "scam_type": "虚假投资理财",
+    "dim": "financial",
+    "evidence_hint": "高收益+内幕+入金"
+  },
+  {
+    "id": "romance",
+    "name": "网恋诱导投资/借钱",
+    "all_of": [
+      "网恋|男朋友|女朋友|老公|老婆|奔现",
+      "投资|平台|充值|借钱|急用",
+      "转账|汇款|帮忙"
+    ],
+    "score_floor": 75,
+    "scam_type": "杀猪盘/情感诈骗",
+    "dim": "script",
+    "evidence_hint": "情感关系+投资/借钱"
+  },
+  {
+    "id": "admission",
+    "name": "内部名额/保录取",
+    "all_of": [
+      "招生|录取|单招|名额|内部",
+      "保录|内部关系|疏通|缴费",
+      "转账|定金|手续费|家长"
+    ],
+    "score_floor": 82,
+    "scam_type": "招生诈骗",
+    "dim": "identity",
+    "evidence_hint": "内部名额+保录取+缴费"
+  },
+  {
+    "id": "celebrity",
+    "name": "明星律师/泄露隐私恐吓",
+    "all_of": [
+      "明星|偶像|粉丝|后援会",
+      "律师|侵权|泄露|违法|起诉",
+      "赔偿|转账|验证码|私了"
+    ],
+    "score_floor": 85,
+    "scam_type": "追星相关诈骗",
+    "dim": "identity",
+    "evidence_hint": "明星律师+侵权恐吓+赔偿"
+  },
+  {
+    "id": "part_time_drain",
+    "name": "兼职引流/下载APP/刷单",
+    "all_of": [
+      "兼职|日结|轻松|在家",
+      "下载|注册|APP|群|链接",
+      "垫付|任务|佣金|充值"
+    ],
+    "score_floor": 75,
+    "scam_type": "刷单返利/兼职诈骗",
+    "dim": "channel",
+    "evidence_hint": "兼职+下载/入群+垫付任务"
+  }
+]

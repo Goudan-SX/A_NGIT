@@ -301,6 +301,45 @@
     var engine = result.engine || {};
     setEngine(engineLabel(result), engine.note || '');
     requestHumanReply(result);
+    requestEvidenceReview(result);
+  }
+
+  var lastEvidenceReviewKey = '';
+
+  function requestEvidenceReview(result) {
+    var badge = $('evidence-ai-review');
+    if (!badge) return;
+    var input = $('chat-text');
+    var text = input ? String(input.value || '').trim() : '';
+    var score = Number((result && result.risk_score) || 0);
+    if (score < 60 || !text) {
+      badge.hidden = true;
+      lastEvidenceReviewKey = '';
+      return;
+    }
+    var key = String(score) + '|' + text;
+    if (key === lastEvidenceReviewKey) return;
+    lastEvidenceReviewKey = key;
+    badge.hidden = false;
+    badge.className = 'evidence-ai-review';
+    badge.textContent = 'AI 证据复核中…';
+    API.postJson('/api/ai/evidence-review', { text: text, result: result }).then(function (data) {
+      if (key !== lastEvidenceReviewKey) return;
+      var item = (data && data.item) || {};
+      if (item.verdict === 'scam') {
+        badge.classList.add('evidence-ai-review--ok');
+        badge.textContent = 'AI 证据复核：通过';
+      } else if (item.verdict === 'protective') {
+        badge.classList.add('evidence-ai-review--warn');
+        badge.textContent = 'AI 证据复核：保护性语境';
+      } else {
+        badge.classList.add('evidence-ai-review--warn');
+        badge.textContent = 'AI 证据复核：证据不足，建议人工核实';
+      }
+    }).catch(function () {
+      if (key !== lastEvidenceReviewKey) return;
+      badge.hidden = true;
+    });
   }
 
   var lastHumanReplyKey = '';

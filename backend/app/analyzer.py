@@ -7,11 +7,19 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 from .text_normalize import preprocess_text
+
+_CHAINS_PATH = Path(__file__).resolve().parent.parent / "data" / "detection_chains.json"
+try:
+    DETECTION_CHAINS: list[dict[str, Any]] = json.loads(_CHAINS_PATH.read_text(encoding="utf-8"))
+except Exception:  # noqa: BLE001
+    DETECTION_CHAINS = []
 
 # --------------------------------------------------------------------------
 # 一、评分维度（总分 100）
@@ -1029,6 +1037,37 @@ def analyze_text(text: str, *, engine_name: str = "guardian-rule-v1") -> dict[st
                 "start": raw_start,
                 "end": raw_start + len(snippet),
             })
+
+    # 组合检测链：必须同时满足多个独立要素，避免单关键词误报。
+    protective_context = any(word in clean for word in ("反诈宣传", "反诈案例", "科普", "警惕诈骗", "防骗提醒"))
+    if protective_context and re.search(r"不要|别|谨防|切勿|防范|警惕", clean) and not re.search(r"帮我|转给|发给我|扫码|点击|下载|垫付|充值", clean):
+        score = min(score, 35)
+        votes = {"科普/提醒": 100}
+    if not protective_context:
+        for chain in DETECTION_CHAINS:
+            try:
+                if not all(re.search(pattern, clean) for pattern in chain.get("all_of", [])):
+                    continue
+            except re.error:
+                continue
+            floor = int(chain.get("score_floor", 75))
+            score = max(score, min(100, floor))
+            scam_type_name = str(chain.get("scam_type") or "组合诈骗")
+            votes[scam_type_name] = votes.get(scam_type_name, 0) + 80
+            if not any(item.get("id") == "chain:" + str(chain.get("id")) for item in evidence):
+                evidence.append({
+                    "id": "chain:" + str(chain.get("id")),
+                    "label": "检测链 · " + str(chain.get("name") or scam_type_name),
+                    "dim": str(chain.get("dim") or "script"),
+                    "weight": 30,
+                    "severity": "critical",
+                    "count": 1,
+                    "evidence": str(chain.get("evidence_hint") or "")[:300],
+                    "protective": False,
+                    "source": "chain",
+                    "start": 0,
+                    "end": 0,
+                })
 
     level = _level_for(score)
     scam_type = _pick_scam_type(votes, score)

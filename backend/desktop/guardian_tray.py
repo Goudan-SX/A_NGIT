@@ -53,6 +53,9 @@ _last_alert_key = ""
 _last_alert_contact = ""
 _last_alert_score = -1
 _last_alert_shown_at = 0.0
+_pending_alert_contact = ""
+_pending_alert_score = 0
+_pending_alert_at = 0.0
 _last_ocr_at = 0.0
 _SNAPSHOT_CACHE: dict[tuple, dict] = {}
 _last_ai_alert_id = ""
@@ -536,7 +539,7 @@ def ocr_chat_snapshot(rect: tuple[int, int, int, int], window_title: str) -> tup
     for row in rows:
         value = str(row.get("text") or "").strip()
         value = re.sub(r"^\d{1,2}:\d{2}\s*", "", value).strip()
-        if not value or value == contact or _is_chat_noise(value):
+        if not value or len(value) < 2 or value == contact or _is_chat_noise(value):
             continue
         # 对方消息在左侧；右侧头像/气泡属于当前用户，不参与检测。
         center = int(row.get("x", 0)) + int(row.get("w", 0)) / 2
@@ -770,6 +773,27 @@ def _should_show_alert(contact: str, score: int) -> bool:
     return True
 
 
+def _confirmed_alert(contact: str, score: int) -> bool:
+    """70-89 分需连续命中确认；≥90 立即确认。"""
+    global _pending_alert_contact, _pending_alert_score, _pending_alert_at
+    if score >= 90:
+        _pending_alert_contact = ""
+        _pending_alert_score = 0
+        _pending_alert_at = 0.0
+        return True
+    now = time.time()
+    if (contact == _pending_alert_contact and _pending_alert_score >= 70
+            and now - _pending_alert_at <= 15 and score >= _pending_alert_score - 5):
+        _pending_alert_contact = ""
+        _pending_alert_score = 0
+        _pending_alert_at = 0.0
+        return True
+    _pending_alert_contact = contact
+    _pending_alert_score = score
+    _pending_alert_at = now
+    return False
+
+
 def check_ai_alert() -> None:
     """后台 AI 初审完成后，托盘主动拉取并优先弹本机告警。"""
     global _last_ai_alert_id
@@ -788,7 +812,7 @@ def check_ai_alert() -> None:
         if score < 70 or item.get("id") == _last_ai_alert_id:
             return
         window = str(item.get("window") or "当前对话")
-        if not _should_show_alert(window, score):
+        if not _confirmed_alert(window, score) or not _should_show_alert(window, score):
             _last_ai_alert_id = str(item.get("id") or "")
             return
         _last_ai_alert_id = str(item.get("id") or "")
@@ -848,7 +872,7 @@ def tick() -> None:
         result=result,
     )
     score = int(result.get("risk_score", 0))
-    if score >= 70 and _should_show_alert(contact, score):
+    if score >= 70 and _confirmed_alert(contact, score) and _should_show_alert(contact, score):
         alert_overlay.alert(score, _alert_summary(score, result), contact)
         key = digest[:16]
         if key != _last_alert_key or time.time() - _last_alert_at > ALERT_COOLDOWN:

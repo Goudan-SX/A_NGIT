@@ -4236,6 +4236,18 @@ body.auth-locked { overflow: hidden; }
 body.auth-locked .site-header,
 body.auth-locked .page-main,
 body.auth-locked .site-footer { visibility: hidden; }
+.evidence-ai-review {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #1f6b4d;
+  background: #e8f7ef;
+}
+.evidence-ai-review--ok { color: #1f6b4d; background: #e8f7ef; }
+.evidence-ai-review--warn { color: #8a5a00; background: #fff4d6; }
+.evidence-ai-review[hidden] { display: none; }
+
 /* AI 建议回复：分担模型后台生成，不阻塞主分析 */
 .human-reply {
   margin: 14px 0 0;
