@@ -114,23 +114,49 @@ verdict ∈ {scam, uncertain, protective}
 90–100  极高危（红色卡片常驻）
 ~~~
 
-## 三、可视化模型
+## 三、数据建模与可视化（Python 生成）
 
-### 1. 五维风险画像
+> 下图由 Python（pandas / scikit-learn / matplotlib / seaborn）从项目真实数据生成，不是手绘示意图。
+> 图 1–4 使用交易风控真实数据（16,000 条采样，857 条欺诈）；图 5–6 使用聊天风险模型设计参数与 14 条检测链。
 
-![五维风险画像](risk_model_assets/02_dimension_radar.svg)
+### 1. 特征相关性热力图
 
-雷达图用于答辩和复盘：一眼看出“是资金诱导高，还是信息窃取高”。
+![交易风控特征相关性](risk_model_assets_py/fig1_feature_correlation.png)
 
-### 2. 分数融合示例
+展示交易金额、额度占比、客户年限、跨境交易、商户风险等特征与欺诈标签的相关性，用于特征筛选与共线性检查。
 
-![分数融合示例](risk_model_assets/03_score_waterfall.svg)
+### 2. 模型输出分布
 
-示例：本地五维 65 分 → 账户备案组合链下限 85 → AI 校准 88 → 最终 88 分。
+![风险输出分布](risk_model_assets_py/fig2_risk_distribution.png)
 
-### 3. 风险分级与告警状态机
+正常交易集中在低概率区，欺诈交易集中在高概率区；虚线为模型统一判定阈值 88.78。
 
-![风险分级与告警状态机](risk_model_assets/04_risk_bands.svg)
+### 3. 阈值调参曲线
+
+![阈值调参](risk_model_assets_py/fig3_threshold_tradeoff.png)
+
+Precision / Recall / F1 随阈值变化；样本重算最佳 F1 约 0.860，说明阈值不是拍脑袋，而是可量化的权衡。
+
+### 4. 特征重要性 Top 15
+
+![特征重要性](risk_model_assets_py/fig4_feature_importance.png)
+
+LightGBM 特征重要性排序：交易金额、年收入、客户年限、金额对数、信用额度等是主要风险驱动因素。
+
+### 5. 五维风险画像
+
+![五维风险画像](risk_model_assets_py/fig5_dimension_radar.png)
+
+聊天反诈模型的五维画像：话术操控 / 资金诱导 / 信息窃取 / 渠道异常 / 身份伪装。  
+示例为“账户备案/验证码”高危场景，一眼看出资金与信息维度最高。
+
+### 6. 14 条检测链风险下限
+
+![检测链风险下限](risk_model_assets_py/fig6_chain_floors.png)
+
+组合链命中后给风险下限：代收过账 92、公检法/账户备案 90、退款/假平台 88、OTP/皮肤 85 等；  
+高危组合不会被普通低风险消息稀释。
+
 
 ## 四、告警状态机
 
